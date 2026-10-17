@@ -1,0 +1,15 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { font-family: 'DM Sans', sans-serif; color: #172033; background: #f7f9fc; font-synthesis: none; }
+body { margin: 0; min-width: 320px; }
+* { box-sizing: border-box; }
+.font-display { font-family: 'Manrope', sans-serif; }
+@layer components {
+  .container-shell { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
+  .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#17365D] px-5 py-3 font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#112b4c] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:ring-offset-2; }
+  .btn-secondary { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 font-semibold text-[#17365D] transition hover:-translate-y-0.5 hover:border-[#0F9D78] hover:text-[#0F9D78] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:ring-offset-2; }
+  .card { @apply rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(23,54,93,0.06)]; }
+}
