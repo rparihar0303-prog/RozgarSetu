@@ -1,17 +1,21 @@
 /*
-# Rozgar Setu — Starter skill catalogue
+  Rozgar Setu — Starter Skill Catalogue Seed
 
-1. Seed data
-- Adds common Indian workforce categories such as electrical, plumbing, construction, hospitality, cleaning, driving, agriculture, office support, logistics, and technicians.
-- Adds practical searchable skills under each category.
+  Purpose:
+  - Add common Indian workforce categories and starter skills.
+  - Preserve existing catalogue entries using ON CONFLICT DO NOTHING.
+  - Do not delete, replace, or deactivate existing administrator-managed data.
 
-2. Data safety
-- Uses `ON CONFLICT DO NOTHING`, so existing administrator-managed catalogue data is preserved.
-- Does not replace, delete, or deactivate any existing category or skill.
+  Prerequisites:
+  - public.skill_categories has a UNIQUE constraint/index on (name).
+  - public.skills has a UNIQUE constraint/index on (name, category_id).
+  - Column names match the schema used by the application.
 
-3. Security
-- Uses the existing public read and administrator management policies from the core schema.
+  Run in Supabase SQL Editor as an authorized database operator.
+  This seed does not change RLS policies or grant permissions.
 */
+
+BEGIN;
 
 INSERT INTO public.skill_categories (name, description, icon, sort_order) VALUES
 ('Electrical', 'Electrical installation, repair and maintenance work.', 'zap', 1),
@@ -50,16 +54,45 @@ FROM (VALUES
   ('AC technician', 'Air-conditioning installation and repair.'),
   ('Appliance repair', 'Home appliance diagnosis and repair.')
 ) AS value(name, description)
-JOIN public.skill_categories categories ON categories.name = CASE
-  WHEN value.name IN ('Domestic electrician', 'Industrial electrician', 'Solar installation') THEN 'Electrical'
-  WHEN value.name IN ('Pipe fitting', 'Bathroom plumbing') THEN 'Plumbing'
-  WHEN value.name IN ('Furniture carpentry', 'Site carpentry') THEN 'Carpentry'
-  WHEN value.name IN ('House cleaning', 'Hotel housekeeping') THEN 'Cleaning & Housekeeping'
-  WHEN value.name IN ('Masonry', 'Painter') THEN 'Construction'
-  WHEN value.name IN ('Kitchen helper', 'Cook', 'Waiter') THEN 'Hospitality'
-  WHEN value.name IN ('Delivery driver', 'Warehouse assistant') THEN 'Driving & Logistics'
-  WHEN value.name = 'Farm labourer' THEN 'Agriculture'
-  WHEN value.name = 'Office assistant' THEN 'Office Support'
-  ELSE 'Technicians'
-END
+JOIN public.skill_categories AS categories
+  ON categories.name = CASE
+    WHEN value.name IN (
+      'Domestic electrician', 'Industrial electrician', 'Solar installation'
+    ) THEN 'Electrical'
+    WHEN value.name IN ('Pipe fitting', 'Bathroom plumbing') THEN 'Plumbing'
+    WHEN value.name IN ('Furniture carpentry', 'Site carpentry') THEN 'Carpentry'
+    WHEN value.name IN ('House cleaning', 'Hotel housekeeping') THEN 'Cleaning & Housekeeping'
+    WHEN value.name IN ('Masonry', 'Painter') THEN 'Construction'
+    WHEN value.name IN ('Kitchen helper', 'Cook', 'Waiter') THEN 'Hospitality'
+    WHEN value.name IN ('Delivery driver', 'Warehouse assistant') THEN 'Driving & Logistics'
+    WHEN value.name = 'Farm labourer' THEN 'Agriculture'
+    WHEN value.name = 'Office assistant' THEN 'Office Support'
+    ELSE 'Technicians'
+  END
 ON CONFLICT (name, category_id) DO NOTHING;
+
+COMMIT;
+
+/*
+  Validation queries (run separately if desired):
+
+  SELECT id, name, sort_order
+  FROM public.skill_categories
+  ORDER BY sort_order, name;
+
+  SELECT c.name AS category, s.name AS skill, s.description
+  FROM public.skills AS s
+  JOIN public.skill_categories AS c ON c.id = s.category_id
+  WHERE c.name IN (
+    'Electrical', 'Plumbing', 'Carpentry', 'Cleaning & Housekeeping',
+    'Construction', 'Hospitality', 'Driving & Logistics', 'Agriculture',
+    'Office Support', 'Technicians'
+  )
+  ORDER BY c.sort_order, s.name;
+
+  Security note:
+  RLS policies govern API access, but SQL Editor execution uses the database
+  operator's privileges. Keep catalogue write permissions restricted to admins
+  or trusted server-side operations. Verify the referenced UNIQUE constraints
+  exist; ON CONFLICT targets require matching unique constraints/indexes.
+*/

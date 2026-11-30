@@ -1,138 +1,1106 @@
 /*
-# Rozgar Setu — Marketplace Transactions
+  Rozgar Setu — Schema Part 3: Marketplace Transactions (Hardened Baseline)
 
-1. New tables
-- jobs: employer-created work opportunities with location, wage and lifecycle fields.
-- job_skills: required skills for each job.
-- job_applications: worker applications with duplicate protection and review statuses.
-- bookings: customer/worker service requests with explicit lifecycle states.
-- booking_status_history: append-only booking change record.
-- payment_records: agreed, received and pending amounts kept separately.
-- reviews: eligible post-completion feedback.
-- complaints: user-submitted issues with administrator resolution fields.
-- certificates: worker qualifications awaiting review.
-- notifications: recipient-scoped in-app messages.
-- saved_workers: customer bookmarks.
-- cooperative_memberships: worker membership status.
-- audit_logs: sensitive action records.
-2. Security
-- RLS is enabled on every table.
-- Public users can read published jobs, public reviews and approved public worker-facing records only.
-- Authenticated ownership policies protect private operations.
-- Administrative writes are reserved for explicitly authorized administrator profiles.
-3. Integrity
-- Duplicate applications, reviews, saved workers and memberships are prevented.
-- Amounts, ratings and lifecycle values use database constraints.
+  Prerequisites:
+    - Schema Part 1: public.profiles, public.skill_categories, public.skills
+    - Schema Part 2: public.worker_profiles, public.worker_skills,
+      public.worker_availability, public.worker_unavailable_dates, public.employers
+
+  IMPORTANT:
+    - Test on a development project and back up production before applying.
+    - This file is designed for a fresh/compatible schema. CREATE TABLE IF NOT
+      EXISTS does not retrofit constraints onto existing tables.
+    - Sensitive state changes (payment verification, booking transitions,
+      application decisions, job publication, certificate review, membership
+      approval, complaint resolution, and audit logging) must be performed by
+      trusted server-side code or carefully authorized database functions.
+    - Never expose a Supabase service_role/secret key in browser code.
 */
 
-CREATE TABLE IF NOT EXISTS jobs (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), employer_id uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE CASCADE,
-  title text NOT NULL, description text NOT NULL, category_id uuid REFERENCES skill_categories(id) ON DELETE SET NULL,
-  workplace_type text NOT NULL DEFAULT 'on_site' CHECK (workplace_type IN ('on_site','remote','hybrid')), city text NOT NULL,
-  location_description text, wage_min numeric(10,2) CHECK (wage_min > 0), wage_max numeric(10,2) CHECK (wage_max > 0),
-  wage_basis text NOT NULL DEFAULT 'daily' CHECK (wage_basis IN ('hourly','daily','monthly','per_job')),
-  employment_type text NOT NULL DEFAULT 'full_time' CHECK (employment_type IN ('full_time','part_time','contract','temporary','daily_wage')),
-  workers_required integer NOT NULL DEFAULT 1 CHECK (workers_required > 0), shift_start time, shift_end time, start_date date, end_date date,
-  application_deadline date, urgent boolean NOT NULL DEFAULT false, status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','paused','closed','filled')),
-  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), CHECK (wage_max IS NULL OR wage_min IS NULL OR wage_max >= wage_min)
+BEGIN;
+
+-- ============================================================
+-- 1. JOBS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    employer_id UUID NOT NULL DEFAULT auth.uid()
+        REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+    description TEXT NOT NULL CHECK (length(trim(description)) > 0),
+    category_id UUID REFERENCES public.skill_categories(id) ON DELETE SET NULL,
+    workplace_type TEXT NOT NULL DEFAULT 'on_site'
+        CHECK (workplace_type IN ('on_site', 'remote', 'hybrid')),
+    city TEXT NOT NULL CHECK (length(trim(city)) > 0),
+    location_description TEXT,
+    wage_min NUMERIC(10,2) CHECK (wage_min IS NULL OR wage_min > 0),
+    wage_max NUMERIC(10,2) CHECK (wage_max IS NULL OR wage_max > 0),
+    wage_basis TEXT NOT NULL DEFAULT 'daily'
+        CHECK (wage_basis IN ('hourly', 'daily', 'monthly', 'per_job')),
+    employment_type TEXT NOT NULL DEFAULT 'full_time'
+        CHECK (employment_type IN ('full_time', 'part_time', 'contract', 'temporary', 'daily_wage')),
+    workers_required INTEGER NOT NULL DEFAULT 1 CHECK (workers_required > 0),
+    shift_start TIME,
+    shift_end TIME,
+    start_date DATE,
+    end_date DATE,
+    application_deadline DATE,
+    urgent BOOLEAN NOT NULL DEFAULT FALSE,
+    status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'published', 'paused', 'closed', 'filled')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (wage_max IS NULL OR wage_min IS NULL OR wage_max >= wage_min),
+    CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date),
+    CHECK (
+        application_deadline IS NULL OR end_date IS NULL
+        OR application_deadline <= end_date
+    )
 );
-ALTER TABLE jobs ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "public_read_published_jobs" ON jobs; CREATE POLICY "public_read_published_jobs" ON jobs FOR SELECT TO anon, authenticated USING (status = 'published' OR employer_id = auth.uid());
-DROP POLICY IF EXISTS "employer_insert_jobs" ON jobs; CREATE POLICY "employer_insert_jobs" ON jobs FOR INSERT TO authenticated WITH CHECK (employer_id = auth.uid());
-DROP POLICY IF EXISTS "employer_update_jobs" ON jobs; CREATE POLICY "employer_update_jobs" ON jobs FOR UPDATE TO authenticated USING (employer_id = auth.uid()) WITH CHECK (employer_id = auth.uid());
-DROP POLICY IF EXISTS "employer_delete_jobs" ON jobs; CREATE POLICY "employer_delete_jobs" ON jobs FOR DELETE TO authenticated USING (employer_id = auth.uid());
 
-CREATE TABLE IF NOT EXISTS job_skills (job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, skill_id uuid NOT NULL REFERENCES skills(id) ON DELETE CASCADE, PRIMARY KEY(job_id, skill_id));
-ALTER TABLE job_skills ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "public_read_job_skills" ON job_skills; CREATE POLICY "public_read_job_skills" ON job_skills FOR SELECT TO anon, authenticated USING (EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.status = 'published') OR EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.employer_id = auth.uid()));
-DROP POLICY IF EXISTS "employer_insert_job_skills" ON job_skills; CREATE POLICY "employer_insert_job_skills" ON job_skills FOR INSERT TO authenticated WITH CHECK (EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.employer_id = auth.uid()));
-DROP POLICY IF EXISTS "employer_update_job_skills" ON job_skills; CREATE POLICY "employer_update_job_skills" ON job_skills FOR UPDATE TO authenticated USING (EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.employer_id = auth.uid())) WITH CHECK (EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.employer_id = auth.uid()));
-DROP POLICY IF EXISTS "employer_delete_job_skills" ON job_skills; CREATE POLICY "employer_delete_job_skills" ON job_skills FOR DELETE TO authenticated USING (EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.employer_id = auth.uid()));
+ALTER TABLE public.jobs ENABLE ROW LEVEL SECURITY;
 
-CREATE TABLE IF NOT EXISTS job_applications (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, worker_id uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE CASCADE,
-  cover_message text, status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','reviewed','shortlisted','accepted','rejected','withdrawn')), employer_notes text,
-  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(job_id, worker_id)
+
+-- ============================================================
+-- 2. JOB SKILLS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.job_skills (
+    job_id UUID NOT NULL REFERENCES public.jobs(id) ON DELETE CASCADE,
+    skill_id UUID NOT NULL REFERENCES public.skills(id) ON DELETE RESTRICT,
+    PRIMARY KEY (job_id, skill_id)
 );
-ALTER TABLE job_applications ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "participants_read_applications" ON job_applications; CREATE POLICY "participants_read_applications" ON job_applications FOR SELECT TO authenticated USING (worker_id = auth.uid() OR EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.employer_id = auth.uid()));
-DROP POLICY IF EXISTS "worker_insert_applications" ON job_applications; CREATE POLICY "worker_insert_applications" ON job_applications FOR INSERT TO authenticated WITH CHECK (worker_id = auth.uid() AND EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.status = 'published'));
-DROP POLICY IF EXISTS "participants_update_applications" ON job_applications; CREATE POLICY "participants_update_applications" ON job_applications FOR UPDATE TO authenticated USING (worker_id = auth.uid() OR EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.employer_id = auth.uid())) WITH CHECK (worker_id = auth.uid() OR EXISTS (SELECT 1 FROM jobs WHERE jobs.id = job_id AND jobs.employer_id = auth.uid()));
-DROP POLICY IF EXISTS "worker_delete_applications" ON job_applications; CREATE POLICY "worker_delete_applications" ON job_applications FOR DELETE TO authenticated USING (worker_id = auth.uid());
 
-CREATE TABLE IF NOT EXISTS bookings (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE RESTRICT, worker_id uuid NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT,
-  job_id uuid REFERENCES jobs(id) ON DELETE SET NULL, service_title text NOT NULL, description text, location text NOT NULL, scheduled_start timestamptz NOT NULL, scheduled_end timestamptz,
-  agreed_amount numeric(10,2) CHECK (agreed_amount > 0), status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','in_progress','completed','cancelled','rejected','cancellation_requested')), cancellation_reason text,
-  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), CHECK (scheduled_end IS NULL OR scheduled_end > scheduled_start)
+ALTER TABLE public.job_skills ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 3. JOB APPLICATIONS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.job_applications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_id UUID NOT NULL REFERENCES public.jobs(id) ON DELETE CASCADE,
+    worker_id UUID NOT NULL DEFAULT auth.uid()
+        REFERENCES public.profiles(id) ON DELETE CASCADE,
+    cover_message TEXT,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'reviewed', 'shortlisted', 'accepted', 'rejected', 'withdrawn')),
+    employer_notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (job_id, worker_id)
 );
-ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "participants_read_bookings" ON bookings; CREATE POLICY "participants_read_bookings" ON bookings FOR SELECT TO authenticated USING (customer_id = auth.uid() OR worker_id = auth.uid());
-DROP POLICY IF EXISTS "customer_insert_bookings" ON bookings; CREATE POLICY "customer_insert_bookings" ON bookings FOR INSERT TO authenticated WITH CHECK (customer_id = auth.uid());
-DROP POLICY IF EXISTS "participants_update_bookings" ON bookings; CREATE POLICY "participants_update_bookings" ON bookings FOR UPDATE TO authenticated USING (customer_id = auth.uid() OR worker_id = auth.uid()) WITH CHECK (customer_id = auth.uid() OR worker_id = auth.uid());
-DROP POLICY IF EXISTS "participants_delete_bookings" ON bookings; CREATE POLICY "participants_delete_bookings" ON bookings FOR DELETE TO authenticated USING (customer_id = auth.uid());
 
-CREATE TABLE IF NOT EXISTS booking_status_history (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), booking_id uuid NOT NULL REFERENCES bookings(id) ON DELETE CASCADE, previous_status text, new_status text NOT NULL, changed_by uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE SET NULL, notes text, created_at timestamptz NOT NULL DEFAULT now());
-ALTER TABLE booking_status_history ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "participants_read_booking_history" ON booking_status_history; CREATE POLICY "participants_read_booking_history" ON booking_status_history FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM bookings WHERE bookings.id = booking_id AND (bookings.customer_id = auth.uid() OR bookings.worker_id = auth.uid())));
-DROP POLICY IF EXISTS "participants_insert_booking_history" ON booking_status_history; CREATE POLICY "participants_insert_booking_history" ON booking_status_history FOR INSERT TO authenticated WITH CHECK (changed_by = auth.uid() AND EXISTS (SELECT 1 FROM bookings WHERE bookings.id = booking_id AND (bookings.customer_id = auth.uid() OR bookings.worker_id = auth.uid())));
-DROP POLICY IF EXISTS "participants_update_booking_history" ON booking_status_history; CREATE POLICY "participants_update_booking_history" ON booking_status_history FOR UPDATE TO authenticated USING (false) WITH CHECK (false);
-DROP POLICY IF EXISTS "participants_delete_booking_history" ON booking_status_history; CREATE POLICY "participants_delete_booking_history" ON booking_status_history FOR DELETE TO authenticated USING (false);
+ALTER TABLE public.job_applications ENABLE ROW LEVEL SECURITY;
 
-CREATE TABLE IF NOT EXISTS payment_records (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), booking_id uuid NOT NULL REFERENCES bookings(id) ON DELETE CASCADE, worker_id uuid NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT, payer_id uuid NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT, agreed_amount numeric(10,2) NOT NULL CHECK (agreed_amount > 0), amount_received numeric(10,2) NOT NULL DEFAULT 0 CHECK (amount_received >= 0 AND amount_received <= agreed_amount), amount_pending numeric(10,2) GENERATED ALWAYS AS (agreed_amount - amount_received) STORED, payment_status text NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending','partially_paid','paid','disputed','cancelled')), payment_method text, external_transaction_reference text, recorded_at timestamptz NOT NULL DEFAULT now(), verified_at timestamptz, verified_by uuid REFERENCES profiles(id) ON DELETE SET NULL);
-ALTER TABLE payment_records ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "participants_read_payments" ON payment_records; CREATE POLICY "participants_read_payments" ON payment_records FOR SELECT TO authenticated USING (worker_id = auth.uid() OR payer_id = auth.uid());
-DROP POLICY IF EXISTS "payer_insert_payments" ON payment_records; CREATE POLICY "payer_insert_payments" ON payment_records FOR INSERT TO authenticated WITH CHECK (payer_id = auth.uid());
-DROP POLICY IF EXISTS "payer_update_payments" ON payment_records; CREATE POLICY "payer_update_payments" ON payment_records FOR UPDATE TO authenticated USING (payer_id = auth.uid()) WITH CHECK (payer_id = auth.uid());
-DROP POLICY IF EXISTS "payer_delete_payments" ON payment_records; CREATE POLICY "payer_delete_payments" ON payment_records FOR DELETE TO authenticated USING (false);
 
-CREATE TABLE IF NOT EXISTS reviews (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), booking_id uuid NOT NULL REFERENCES bookings(id) ON DELETE CASCADE, reviewer_id uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE RESTRICT, reviewee_id uuid NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT, rating integer NOT NULL CHECK (rating BETWEEN 1 AND 5), comment text, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(booking_id, reviewer_id));
-ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "public_read_reviews" ON reviews; CREATE POLICY "public_read_reviews" ON reviews FOR SELECT TO anon, authenticated USING (true);
-DROP POLICY IF EXISTS "participant_insert_reviews" ON reviews; CREATE POLICY "participant_insert_reviews" ON reviews FOR INSERT TO authenticated WITH CHECK (reviewer_id = auth.uid() AND EXISTS (SELECT 1 FROM bookings WHERE bookings.id = booking_id AND bookings.status = 'completed' AND (bookings.customer_id = auth.uid() OR bookings.worker_id = auth.uid())));
-DROP POLICY IF EXISTS "reviewer_update_reviews" ON reviews; CREATE POLICY "reviewer_update_reviews" ON reviews FOR UPDATE TO authenticated USING (reviewer_id = auth.uid()) WITH CHECK (reviewer_id = auth.uid());
-DROP POLICY IF EXISTS "reviewer_delete_reviews" ON reviews; CREATE POLICY "reviewer_delete_reviews" ON reviews FOR DELETE TO authenticated USING (reviewer_id = auth.uid());
+-- ============================================================
+-- 4. BOOKINGS
+-- ============================================================
 
-CREATE TABLE IF NOT EXISTS complaints (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), booking_id uuid REFERENCES bookings(id) ON DELETE SET NULL, submitted_by uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE RESTRICT, complaint_category text NOT NULL, description text NOT NULL, evidence_urls text[] DEFAULT ARRAY[]::text[], status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','under_review','awaiting_information','resolved','rejected')), assigned_admin uuid REFERENCES profiles(id) ON DELETE SET NULL, resolution_notes text, created_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz);
-ALTER TABLE complaints ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "users_read_complaints" ON complaints; CREATE POLICY "users_read_complaints" ON complaints FOR SELECT TO authenticated USING (submitted_by = auth.uid() OR (booking_id IS NOT NULL AND EXISTS (SELECT 1 FROM bookings WHERE bookings.id = booking_id AND (bookings.customer_id = auth.uid() OR bookings.worker_id = auth.uid()))));
-DROP POLICY IF EXISTS "users_insert_complaints" ON complaints; CREATE POLICY "users_insert_complaints" ON complaints FOR INSERT TO authenticated WITH CHECK (submitted_by = auth.uid());
-DROP POLICY IF EXISTS "users_update_complaints" ON complaints; CREATE POLICY "users_update_complaints" ON complaints FOR UPDATE TO authenticated USING (submitted_by = auth.uid()) WITH CHECK (submitted_by = auth.uid());
-DROP POLICY IF EXISTS "users_delete_complaints" ON complaints; CREATE POLICY "users_delete_complaints" ON complaints FOR DELETE TO authenticated USING (submitted_by = auth.uid());
+CREATE TABLE IF NOT EXISTS public.bookings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    customer_id UUID NOT NULL DEFAULT auth.uid()
+        REFERENCES public.profiles(id) ON DELETE RESTRICT,
+    worker_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+    job_id UUID REFERENCES public.jobs(id) ON DELETE SET NULL,
+    service_title TEXT NOT NULL CHECK (length(trim(service_title)) > 0),
+    description TEXT,
+    location TEXT NOT NULL CHECK (length(trim(location)) > 0),
+    scheduled_start TIMESTAMPTZ NOT NULL,
+    scheduled_end TIMESTAMPTZ,
+    agreed_amount NUMERIC(10,2) CHECK (agreed_amount IS NULL OR agreed_amount > 0),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'accepted', 'in_progress', 'completed', 'cancelled', 'rejected', 'cancellation_requested')),
+    cancellation_reason TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (scheduled_end IS NULL OR scheduled_end > scheduled_start),
+    CHECK (customer_id <> worker_id)
+);
 
-CREATE TABLE IF NOT EXISTS certificates (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), worker_id uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE CASCADE, title text NOT NULL, issuing_organisation text, issue_date date, document_url text, verification_status text NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending','approved','rejected')), reviewed_by uuid REFERENCES profiles(id) ON DELETE SET NULL, reviewed_at timestamptz, review_notes text, created_at timestamptz NOT NULL DEFAULT now());
-ALTER TABLE certificates ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "workers_read_certificates" ON certificates; CREATE POLICY "workers_read_certificates" ON certificates FOR SELECT TO authenticated USING (worker_id = auth.uid());
-DROP POLICY IF EXISTS "workers_insert_certificates" ON certificates; CREATE POLICY "workers_insert_certificates" ON certificates FOR INSERT TO authenticated WITH CHECK (worker_id = auth.uid());
-DROP POLICY IF EXISTS "workers_update_certificates" ON certificates; CREATE POLICY "workers_update_certificates" ON certificates FOR UPDATE TO authenticated USING (worker_id = auth.uid() AND verification_status = 'pending') WITH CHECK (worker_id = auth.uid() AND verification_status = 'pending');
-DROP POLICY IF EXISTS "workers_delete_certificates" ON certificates; CREATE POLICY "workers_delete_certificates" ON certificates FOR DELETE TO authenticated USING (worker_id = auth.uid() AND verification_status = 'pending');
+ALTER TABLE public.bookings ENABLE ROW LEVEL SECURITY;
 
-CREATE TABLE IF NOT EXISTS notifications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), recipient_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, title text NOT NULL, message text NOT NULL, type text NOT NULL DEFAULT 'info', related_entity_type text, related_entity_id uuid, read_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
-ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "users_read_notifications" ON notifications; CREATE POLICY "users_read_notifications" ON notifications FOR SELECT TO authenticated USING (recipient_id = auth.uid());
-DROP POLICY IF EXISTS "users_insert_notifications" ON notifications; CREATE POLICY "users_insert_notifications" ON notifications FOR INSERT TO authenticated WITH CHECK (recipient_id = auth.uid());
-DROP POLICY IF EXISTS "users_update_notifications" ON notifications; CREATE POLICY "users_update_notifications" ON notifications FOR UPDATE TO authenticated USING (recipient_id = auth.uid()) WITH CHECK (recipient_id = auth.uid());
-DROP POLICY IF EXISTS "users_delete_notifications" ON notifications; CREATE POLICY "users_delete_notifications" ON notifications FOR DELETE TO authenticated USING (recipient_id = auth.uid());
 
-CREATE TABLE IF NOT EXISTS saved_workers (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), customer_id uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE CASCADE, worker_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(customer_id, worker_id));
-ALTER TABLE saved_workers ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "customers_read_saved_workers" ON saved_workers; CREATE POLICY "customers_read_saved_workers" ON saved_workers FOR SELECT TO authenticated USING (customer_id = auth.uid());
-DROP POLICY IF EXISTS "customers_insert_saved_workers" ON saved_workers; CREATE POLICY "customers_insert_saved_workers" ON saved_workers FOR INSERT TO authenticated WITH CHECK (customer_id = auth.uid());
-DROP POLICY IF EXISTS "customers_update_saved_workers" ON saved_workers; CREATE POLICY "customers_update_saved_workers" ON saved_workers FOR UPDATE TO authenticated USING (customer_id = auth.uid()) WITH CHECK (customer_id = auth.uid());
-DROP POLICY IF EXISTS "customers_delete_saved_workers" ON saved_workers; CREATE POLICY "customers_delete_saved_workers" ON saved_workers FOR DELETE TO authenticated USING (customer_id = auth.uid());
+-- ============================================================
+-- 5. BOOKING STATUS HISTORY (append-only to client roles)
+-- ============================================================
 
-CREATE TABLE IF NOT EXISTS cooperative_memberships (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), worker_id uuid NOT NULL DEFAULT auth.uid() UNIQUE REFERENCES profiles(id) ON DELETE CASCADE, membership_status text NOT NULL DEFAULT 'pending' CHECK (membership_status IN ('pending','active','suspended','terminated')), joined_at timestamptz DEFAULT now(), membership_metadata jsonb DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
-ALTER TABLE cooperative_memberships ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "workers_read_memberships" ON cooperative_memberships; CREATE POLICY "workers_read_memberships" ON cooperative_memberships FOR SELECT TO authenticated USING (worker_id = auth.uid());
-DROP POLICY IF EXISTS "workers_insert_memberships" ON cooperative_memberships; CREATE POLICY "workers_insert_memberships" ON cooperative_memberships FOR INSERT TO authenticated WITH CHECK (worker_id = auth.uid());
-DROP POLICY IF EXISTS "workers_update_memberships" ON cooperative_memberships; CREATE POLICY "workers_update_memberships" ON cooperative_memberships FOR UPDATE TO authenticated USING (worker_id = auth.uid()) WITH CHECK (worker_id = auth.uid());
-DROP POLICY IF EXISTS "workers_delete_memberships" ON cooperative_memberships; CREATE POLICY "workers_delete_memberships" ON cooperative_memberships FOR DELETE TO authenticated USING (worker_id = auth.uid());
+CREATE TABLE IF NOT EXISTS public.booking_status_history (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    booking_id UUID NOT NULL REFERENCES public.bookings(id) ON DELETE CASCADE,
+    previous_status TEXT,
+    new_status TEXT NOT NULL,
+    changed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
-CREATE TABLE IF NOT EXISTS audit_logs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_id uuid NOT NULL DEFAULT auth.uid() REFERENCES profiles(id) ON DELETE SET NULL, action text NOT NULL, entity_type text, entity_id uuid, metadata jsonb DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now());
-ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "actors_insert_audit_logs" ON audit_logs; CREATE POLICY "actors_insert_audit_logs" ON audit_logs FOR INSERT TO authenticated WITH CHECK (actor_id = auth.uid());
-DROP POLICY IF EXISTS "actors_read_audit_logs" ON audit_logs; CREATE POLICY "actors_read_audit_logs" ON audit_logs FOR SELECT TO authenticated USING (actor_id = auth.uid());
-DROP POLICY IF EXISTS "actors_update_audit_logs" ON audit_logs; CREATE POLICY "actors_update_audit_logs" ON audit_logs FOR UPDATE TO authenticated USING (false) WITH CHECK (false);
-DROP POLICY IF EXISTS "actors_delete_audit_logs" ON audit_logs; CREATE POLICY "actors_delete_audit_logs" ON audit_logs FOR DELETE TO authenticated USING (false);
+ALTER TABLE public.booking_status_history ENABLE ROW LEVEL SECURITY;
 
-CREATE INDEX IF NOT EXISTS idx_jobs_status_city ON jobs(status, city); CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC); CREATE INDEX IF NOT EXISTS idx_applications_worker ON job_applications(worker_id); CREATE INDEX IF NOT EXISTS idx_applications_job ON job_applications(job_id); CREATE INDEX IF NOT EXISTS idx_bookings_worker_start ON bookings(worker_id, scheduled_start); CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_id, read_at);
+
+-- ============================================================
+-- 6. PAYMENT RECORDS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.payment_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    booking_id UUID NOT NULL REFERENCES public.bookings(id) ON DELETE RESTRICT,
+    worker_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+    payer_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+    agreed_amount NUMERIC(10,2) NOT NULL CHECK (agreed_amount > 0),
+    amount_received NUMERIC(10,2) NOT NULL DEFAULT 0
+        CHECK (amount_received >= 0 AND amount_received <= agreed_amount),
+    amount_pending NUMERIC(10,2)
+        GENERATED ALWAYS AS (agreed_amount - amount_received) STORED,
+    payment_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (payment_status IN ('pending', 'partially_paid', 'paid', 'disputed', 'cancelled')),
+    payment_method TEXT,
+    external_transaction_reference TEXT,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    verified_at TIMESTAMPTZ,
+    verified_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    CHECK (payer_id <> worker_id),
+    UNIQUE (external_transaction_reference)
+);
+
+ALTER TABLE public.payment_records ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 7. REVIEWS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.reviews (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    booking_id UUID NOT NULL REFERENCES public.bookings(id) ON DELETE CASCADE,
+    reviewer_id UUID NOT NULL DEFAULT auth.uid()
+        REFERENCES public.profiles(id) ON DELETE RESTRICT,
+    reviewee_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    comment TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (booking_id, reviewer_id),
+    CHECK (reviewer_id <> reviewee_id)
+);
+
+ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 8. COMPLAINTS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.complaints (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    booking_id UUID REFERENCES public.bookings(id) ON DELETE SET NULL,
+    submitted_by UUID NOT NULL DEFAULT auth.uid()
+        REFERENCES public.profiles(id) ON DELETE RESTRICT,
+    complaint_category TEXT NOT NULL,
+    description TEXT NOT NULL CHECK (length(trim(description)) > 0),
+    evidence_urls TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    status TEXT NOT NULL DEFAULT 'open'
+        CHECK (status IN ('open', 'under_review', 'awaiting_information', 'resolved', 'rejected')),
+    assigned_admin UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    resolution_notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at TIMESTAMPTZ
+);
+
+ALTER TABLE public.complaints ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 9. CERTIFICATES
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.certificates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    worker_id UUID NOT NULL DEFAULT auth.uid()
+        REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+    issuing_organisation TEXT,
+    issue_date DATE,
+    document_url TEXT,
+    verification_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (verification_status IN ('pending', 'approved', 'rejected')),
+    reviewed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    reviewed_at TIMESTAMPTZ,
+    review_notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.certificates ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 10. NOTIFICATIONS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    recipient_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'info',
+    related_entity_type TEXT,
+    related_entity_id UUID,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 11. SAVED WORKERS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.saved_workers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    customer_id UUID NOT NULL DEFAULT auth.uid()
+        REFERENCES public.profiles(id) ON DELETE CASCADE,
+    worker_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (customer_id, worker_id),
+    CHECK (customer_id <> worker_id)
+);
+
+ALTER TABLE public.saved_workers ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 12. COOPERATIVE MEMBERSHIPS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.cooperative_memberships (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    worker_id UUID NOT NULL DEFAULT auth.uid() UNIQUE
+        REFERENCES public.profiles(id) ON DELETE CASCADE,
+    membership_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (membership_status IN ('pending', 'active', 'suspended', 'terminated')),
+    joined_at TIMESTAMPTZ,
+    membership_metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.cooperative_memberships ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 13. AUDIT LOGS (client roles cannot write)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    action TEXT NOT NULL,
+    entity_type TEXT,
+    entity_id UUID,
+    metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+
+-- ============================================================
+-- 14. DROP POLICIES FROM THIS SCHEMA VERSION
+-- ============================================================
+
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT schemaname, tablename, policyname
+        FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename IN (
+              'jobs', 'job_skills', 'job_applications', 'bookings',
+              'booking_status_history', 'payment_records', 'reviews',
+              'complaints', 'certificates', 'notifications', 'saved_workers',
+              'cooperative_memberships', 'audit_logs'
+          )
+    LOOP
+        EXECUTE format('DROP POLICY IF EXISTS %I ON %I.%I',
+                       r.policyname, r.schemaname, r.tablename);
+    END LOOP;
+END $$;
+
+
+-- ============================================================
+-- 15. ADMIN CHECK HELPER
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.is_active_admin()
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.profiles p
+        WHERE p.id = (SELECT auth.uid())
+          AND p.role = 'admin'
+          AND p.account_status = 'active'
+    );
+$$;
+
+REVOKE ALL ON FUNCTION public.is_active_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_active_admin() TO authenticated;
+
+
+-- ============================================================
+-- 16. JOBS POLICIES
+-- ============================================================
+
+CREATE POLICY jobs_read_published_or_owner_or_admin
+ON public.jobs FOR SELECT TO anon, authenticated
+USING (
+    status = 'published'
+    OR employer_id = (SELECT auth.uid())
+    OR (SELECT public.is_active_admin())
+);
+
+CREATE POLICY jobs_insert_active_employer
+ON public.jobs FOR INSERT TO authenticated
+WITH CHECK (
+    employer_id = (SELECT auth.uid())
+    AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = (SELECT auth.uid())
+          AND p.role = 'employer'
+          AND p.account_status = 'active'
+    )
+    AND status = 'draft'
+);
+
+CREATE POLICY jobs_update_owner_or_admin
+ON public.jobs FOR UPDATE TO authenticated
+USING (
+    (employer_id = (SELECT auth.uid())
+     AND EXISTS (
+         SELECT 1 FROM public.profiles p
+         WHERE p.id = (SELECT auth.uid())
+           AND p.role = 'employer'
+           AND p.account_status = 'active'
+     ))
+    OR (SELECT public.is_active_admin())
+)
+WITH CHECK (
+    (employer_id = (SELECT auth.uid())
+     AND EXISTS (
+         SELECT 1 FROM public.profiles p
+         WHERE p.id = (SELECT auth.uid())
+           AND p.role = 'employer'
+           AND p.account_status = 'active'
+     ))
+    OR (SELECT public.is_active_admin())
+);
+
+CREATE POLICY jobs_delete_owner_or_admin
+ON public.jobs FOR DELETE TO authenticated
+USING (
+    (employer_id = (SELECT auth.uid())
+     AND EXISTS (
+         SELECT 1 FROM public.profiles p
+         WHERE p.id = (SELECT auth.uid())
+           AND p.role = 'employer'
+           AND p.account_status = 'active'
+     ))
+    OR (SELECT public.is_active_admin())
+);
+
+
+-- ============================================================
+-- 17. JOB SKILLS POLICIES
+-- ============================================================
+
+CREATE POLICY job_skills_read_published_or_owner_or_admin
+ON public.job_skills FOR SELECT TO anon, authenticated
+USING (
+    EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = job_id
+          AND (
+              j.status = 'published'
+              OR j.employer_id = (SELECT auth.uid())
+              OR (SELECT public.is_active_admin())
+          )
+    )
+);
+
+CREATE POLICY job_skills_insert_owner
+ON public.job_skills FOR INSERT TO authenticated
+WITH CHECK (
+    EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = job_id
+          AND j.employer_id = (SELECT auth.uid())
+          AND j.status IN ('draft', 'published', 'paused')
+    )
+    AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = (SELECT auth.uid())
+          AND p.role = 'employer'
+          AND p.account_status = 'active'
+    )
+);
+
+CREATE POLICY job_skills_update_owner
+ON public.job_skills FOR UPDATE TO authenticated
+USING (
+    EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = job_id AND j.employer_id = (SELECT auth.uid())
+    )
+)
+WITH CHECK (
+    EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = job_id AND j.employer_id = (SELECT auth.uid())
+    )
+);
+
+CREATE POLICY job_skills_delete_owner_or_admin
+ON public.job_skills FOR DELETE TO authenticated
+USING (
+    EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = job_id AND j.employer_id = (SELECT auth.uid())
+    )
+    OR (SELECT public.is_active_admin())
+);
+
+
+-- ============================================================
+-- 18. JOB APPLICATIONS POLICIES
+-- ============================================================
+
+CREATE POLICY applications_read_participants_or_admin
+ON public.job_applications FOR SELECT TO authenticated
+USING (
+    worker_id = (SELECT auth.uid())
+    OR EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = job_id AND j.employer_id = (SELECT auth.uid())
+    )
+    OR (SELECT public.is_active_admin())
+);
+
+CREATE POLICY applications_insert_active_worker
+ON public.job_applications FOR INSERT TO authenticated
+WITH CHECK (
+    worker_id = (SELECT auth.uid())
+    AND status = 'pending'
+    AND employer_notes IS NULL
+    AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = (SELECT auth.uid())
+          AND p.role = 'worker'
+          AND p.account_status = 'active'
+    )
+    AND EXISTS (
+        SELECT 1 FROM public.jobs j
+        WHERE j.id = job_id
+          AND j.status = 'published'
+          AND j.employer_id <> (SELECT auth.uid())
+    )
+);
+
+CREATE POLICY applications_admin_manage
+ON public.job_applications FOR ALL TO authenticated
+USING ((SELECT public.is_active_admin()))
+WITH CHECK ((SELECT public.is_active_admin()));
+
+
+-- ============================================================
+-- 19. BOOKINGS POLICIES
+-- ============================================================
+
+CREATE POLICY bookings_read_participants_or_admin
+ON public.bookings FOR SELECT TO authenticated
+USING (
+    customer_id = (SELECT auth.uid())
+    OR worker_id = (SELECT auth.uid())
+    OR (SELECT public.is_active_admin())
+);
+
+CREATE POLICY bookings_insert_active_customer
+ON public.bookings FOR INSERT TO authenticated
+WITH CHECK (
+    customer_id = (SELECT auth.uid())
+    AND status = 'pending'
+    AND EXISTS (
+        SELECT 1 FROM public.profiles c
+        WHERE c.id = (SELECT auth.uid())
+          AND c.role = 'customer'
+          AND c.account_status = 'active'
+    )
+    AND EXISTS (
+        SELECT 1 FROM public.profiles w
+        WHERE w.id = worker_id
+          AND w.role = 'worker'
+          AND w.account_status = 'active'
+    )
+);
+
+
+-- No direct client UPDATE/DELETE policy for bookings.
+-- Use a trusted backend/RPC to validate state transitions and pricing.
+CREATE POLICY bookings_admin_read
+ON public.bookings FOR SELECT TO authenticated
+USING ((SELECT public.is_active_admin()));
+
+
+-- ============================================================
+-- 20. BOOKING HISTORY POLICIES
+-- ============================================================
+
+CREATE POLICY booking_history_read_participants_or_admin
+ON public.booking_status_history FOR SELECT TO authenticated
+USING (
+    EXISTS (
+        SELECT 1 FROM public.bookings b
+        WHERE b.id = booking_id
+          AND (b.customer_id = (SELECT auth.uid())
+               OR b.worker_id = (SELECT auth.uid()))
+    )
+    OR (SELECT public.is_active_admin())
+);
+
+-- No client INSERT/UPDATE/DELETE policies: trusted trigger/backend only.
+
+
+-- ============================================================
+-- 21. PAYMENT POLICIES
+-- ============================================================
+
+CREATE POLICY payments_read_participants_or_admin
+ON public.payment_records FOR SELECT TO authenticated
+USING (
+    payer_id = (SELECT auth.uid())
+    OR worker_id = (SELECT auth.uid())
+    OR (SELECT public.is_active_admin())
+);
+
+-- No client INSERT/UPDATE/DELETE policies.
+-- Trusted server/webhook must validate gateway signatures and idempotency.
+
+
+-- ============================================================
+-- 22. REVIEWS POLICIES
+-- ============================================================
+
+CREATE POLICY reviews_read_authenticated_participants_or_admin
+ON public.reviews FOR SELECT TO authenticated
+USING (
+    reviewer_id = (SELECT auth.uid())
+    OR reviewee_id = (SELECT auth.uid())
+    OR (SELECT public.is_active_admin())
+);
+
+CREATE POLICY reviews_insert_completed_booking_participant
+ON public.reviews FOR INSERT TO authenticated
+WITH CHECK (
+    reviewer_id = (SELECT auth.uid())
+    AND reviewer_id <> reviewee_id
+    AND EXISTS (
+        SELECT 1 FROM public.bookings b
+        WHERE b.id = booking_id
+          AND b.status = 'completed'
+          AND (
+              (b.customer_id = (SELECT auth.uid()) AND b.worker_id = reviewee_id)
+              OR
+              (b.worker_id = (SELECT auth.uid()) AND b.customer_id = reviewee_id)
+          )
+    )
+);
+
+CREATE POLICY reviews_admin_manage
+ON public.reviews FOR ALL TO authenticated
+USING ((SELECT public.is_active_admin()))
+WITH CHECK ((SELECT public.is_active_admin()));
+
+
+-- ============================================================
+-- 23. COMPLAINTS POLICIES
+-- ============================================================
+
+CREATE POLICY complaints_read_submitter_participants_or_admin
+ON public.complaints FOR SELECT TO authenticated
+USING (
+    submitted_by = (SELECT auth.uid())
+    OR EXISTS (
+        SELECT 1 FROM public.bookings b
+        WHERE b.id = booking_id
+          AND (b.customer_id = (SELECT auth.uid())
+               OR b.worker_id = (SELECT auth.uid()))
+    )
+    OR (SELECT public.is_active_admin())
+);
+
+CREATE POLICY complaints_insert_own
+ON public.complaints FOR INSERT TO authenticated
+WITH CHECK (
+    submitted_by = (SELECT auth.uid())
+    AND status = 'open'
+    AND assigned_admin IS NULL
+    AND resolved_at IS NULL
+    AND resolution_notes IS NULL
+    AND (
+        booking_id IS NULL
+        OR EXISTS (
+            SELECT 1 FROM public.bookings b
+            WHERE b.id = booking_id
+              AND (b.customer_id = (SELECT auth.uid())
+                   OR b.worker_id = (SELECT auth.uid()))
+        )
+    )
+);
+
+CREATE POLICY complaints_admin_manage
+ON public.complaints FOR ALL TO authenticated
+USING ((SELECT public.is_active_admin()))
+WITH CHECK ((SELECT public.is_active_admin()));
+
+
+-- ============================================================
+-- 24. CERTIFICATES POLICIES
+-- ============================================================
+
+CREATE POLICY certificates_read_owner_or_admin
+ON public.certificates FOR SELECT TO authenticated
+USING (
+    worker_id = (SELECT auth.uid())
+    OR (SELECT public.is_active_admin())
+);
+
+CREATE POLICY certificates_insert_pending_own
+ON public.certificates FOR INSERT TO authenticated
+WITH CHECK (
+    worker_id = (SELECT auth.uid())
+    AND verification_status = 'pending'
+    AND reviewed_by IS NULL
+    AND reviewed_at IS NULL
+    AND review_notes IS NULL
+    AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = (SELECT auth.uid())
+          AND p.role = 'worker'
+          AND p.account_status = 'active'
+    )
+);
+
+CREATE POLICY certificates_update_pending_own
+ON public.certificates FOR UPDATE TO authenticated
+USING (
+    worker_id = (SELECT auth.uid())
+    AND verification_status = 'pending'
+)
+WITH CHECK (
+    worker_id = (SELECT auth.uid())
+    AND verification_status = 'pending'
+    AND reviewed_by IS NULL
+    AND reviewed_at IS NULL
+    AND review_notes IS NULL
+);
+
+CREATE POLICY certificates_delete_pending_own
+ON public.certificates FOR DELETE TO authenticated
+USING (
+    worker_id = (SELECT auth.uid())
+    AND verification_status = 'pending'
+);
+
+CREATE POLICY certificates_admin_manage
+ON public.certificates FOR ALL TO authenticated
+USING ((SELECT public.is_active_admin()))
+WITH CHECK ((SELECT public.is_active_admin()));
+
+
+-- ============================================================
+-- 25. NOTIFICATIONS POLICIES
+-- ============================================================
+
+CREATE POLICY notifications_read_own
+ON public.notifications FOR SELECT TO authenticated
+USING (recipient_id = (SELECT auth.uid()));
+
+CREATE POLICY notifications_mark_read_own
+ON public.notifications FOR UPDATE TO authenticated
+USING (recipient_id = (SELECT auth.uid()))
+WITH CHECK (recipient_id = (SELECT auth.uid()));
+
+CREATE POLICY notifications_admin_read
+ON public.notifications FOR SELECT TO authenticated
+USING ((SELECT public.is_active_admin()));
+
+-- No client INSERT/DELETE policy. Trusted server generates notifications.
+
+
+-- ============================================================
+-- 26. SAVED WORKERS POLICIES
+-- ============================================================
+
+CREATE POLICY saved_workers_read_own_customer
+ON public.saved_workers FOR SELECT TO authenticated
+USING (customer_id = (SELECT auth.uid()));
+
+CREATE POLICY saved_workers_insert_own_customer
+ON public.saved_workers FOR INSERT TO authenticated
+WITH CHECK (
+    customer_id = (SELECT auth.uid())
+    AND EXISTS (
+        SELECT 1 FROM public.profiles c
+        WHERE c.id = (SELECT auth.uid())
+          AND c.role = 'customer'
+          AND c.account_status = 'active'
+    )
+    AND EXISTS (
+        SELECT 1 FROM public.profiles w
+        WHERE w.id = worker_id
+          AND w.role = 'worker'
+          AND w.account_status = 'active'
+    )
+);
+
+CREATE POLICY saved_workers_delete_own_customer
+ON public.saved_workers FOR DELETE TO authenticated
+USING (customer_id = (SELECT auth.uid()));
+
+-- No UPDATE policy needed for saved-worker bookmarks.
+
+
+-- ============================================================
+-- 27. COOPERATIVE MEMBERSHIPS POLICIES
+-- ============================================================
+
+CREATE POLICY memberships_read_owner_or_admin
+ON public.cooperative_memberships FOR SELECT TO authenticated
+USING (
+    worker_id = (SELECT auth.uid())
+    OR (SELECT public.is_active_admin())
+);
+
+CREATE POLICY memberships_insert_pending_worker
+ON public.cooperative_memberships FOR INSERT TO authenticated
+WITH CHECK (
+    worker_id = (SELECT auth.uid())
+    AND membership_status = 'pending'
+    AND joined_at IS NULL
+    AND membership_metadata = '{}'::JSONB
+    AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = (SELECT auth.uid())
+          AND p.role = 'worker'
+          AND p.account_status = 'active'
+    )
+);
+
+CREATE POLICY memberships_admin_manage
+ON public.cooperative_memberships FOR ALL TO authenticated
+USING ((SELECT public.is_active_admin()))
+WITH CHECK ((SELECT public.is_active_admin()));
+
+
+-- ============================================================
+-- 28. AUDIT LOG POLICIES
+-- ============================================================
+
+CREATE POLICY audit_logs_admin_read
+ON public.audit_logs FOR SELECT TO authenticated
+USING ((SELECT public.is_active_admin()));
+
+-- No client INSERT/UPDATE/DELETE policies.
+-- Audit records should be written by trusted backend code or triggers.
+
+
+-- ============================================================
+-- 29. RESTRICT CLIENT GRANTS
+-- ============================================================
+-- Revoke broad grants first, then grant only the client operations needed.
+-- RLS still applies to all client-role operations.
+-- Privileged service-role credentials must never be placed in frontend code.
+
+REVOKE ALL ON public.jobs FROM anon, authenticated;
+REVOKE ALL ON public.job_skills FROM anon, authenticated;
+REVOKE ALL ON public.job_applications FROM anon, authenticated;
+REVOKE ALL ON public.bookings FROM anon, authenticated;
+REVOKE ALL ON public.booking_status_history FROM anon, authenticated;
+REVOKE ALL ON public.payment_records FROM anon, authenticated;
+REVOKE ALL ON public.reviews FROM anon, authenticated;
+REVOKE ALL ON public.complaints FROM anon, authenticated;
+REVOKE ALL ON public.certificates FROM anon, authenticated;
+REVOKE ALL ON public.notifications FROM anon, authenticated;
+REVOKE ALL ON public.saved_workers FROM anon, authenticated;
+REVOKE ALL ON public.cooperative_memberships FROM anon, authenticated;
+REVOKE ALL ON public.audit_logs FROM anon, authenticated;
+
+-- Jobs: public discovery uses a view; authenticated users may read permitted
+-- rows, create draft jobs, and update only ordinary content fields.
+GRANT SELECT ON public.jobs TO authenticated;
+GRANT INSERT (
+    employer_id, title, description, category_id, workplace_type, city,
+    location_description, wage_min, wage_max, wage_basis, employment_type,
+    workers_required, shift_start, shift_end, start_date, end_date,
+    application_deadline, urgent
+) ON public.jobs TO authenticated;
+GRANT UPDATE (
+    title, description, category_id, workplace_type, city, location_description,
+    wage_min, wage_max, wage_basis, employment_type, workers_required,
+    shift_start, shift_end, start_date, end_date, application_deadline, urgent,
+    updated_at
+) ON public.jobs TO authenticated;
+GRANT DELETE ON public.jobs TO authenticated;
+
+-- Job skills: RLS checks job ownership and visibility.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.job_skills TO authenticated;
+
+-- Applications: users can read permitted rows and submit applications.
+-- Status/notes changes are reserved for trusted operations/admin.
+GRANT SELECT ON public.job_applications TO authenticated;
+GRANT INSERT (job_id, worker_id, cover_message)
+ON public.job_applications TO authenticated;
+
+-- Bookings: users can read permitted rows and create pending bookings.
+-- No direct client UPDATE/DELETE grants.
+GRANT SELECT ON public.bookings TO authenticated;
+GRANT INSERT (
+    customer_id, worker_id, job_id, service_title, description, location,
+    scheduled_start, scheduled_end, agreed_amount
+) ON public.bookings TO authenticated;
+
+-- Booking history: read only for authorized participants/admin.
+GRANT SELECT ON public.booking_status_history TO authenticated;
+
+-- Payment records: read only for participants/admin.
+GRANT SELECT ON public.payment_records TO authenticated;
+
+-- Reviews: read permitted rows and insert reviews; no client edit/delete.
+GRANT SELECT ON public.reviews TO authenticated;
+GRANT INSERT (booking_id, reviewer_id, reviewee_id, rating, comment)
+ON public.reviews TO authenticated;
+
+-- Complaints: submit and read permitted complaints; no client edits/deletes.
+GRANT SELECT ON public.complaints TO authenticated;
+GRANT INSERT (
+    booking_id, submitted_by, complaint_category, description, evidence_urls
+) ON public.complaints TO authenticated;
+
+-- Certificates: owner can manage pending certificate content only.
+GRANT SELECT, DELETE ON public.certificates TO authenticated;
+GRANT INSERT (
+    worker_id, title, issuing_organisation, issue_date, document_url
+) ON public.certificates TO authenticated;
+GRANT UPDATE (
+    title, issuing_organisation, issue_date, document_url
+) ON public.certificates TO authenticated;
+
+-- Notifications: read and mark read only.
+GRANT SELECT ON public.notifications TO authenticated;
+GRANT UPDATE (read_at) ON public.notifications TO authenticated;
+
+-- Saved workers: bookmark management.
+GRANT SELECT, DELETE ON public.saved_workers TO authenticated;
+GRANT INSERT (customer_id, worker_id) ON public.saved_workers TO authenticated;
+
+-- Memberships: request and read own membership; admin changes use trusted flow.
+GRANT SELECT ON public.cooperative_memberships TO authenticated;
+GRANT INSERT (worker_id) ON public.cooperative_memberships TO authenticated;
+
+-- Audit logs: admin read only for client roles.
+GRANT SELECT ON public.audit_logs TO authenticated;
+
+
+-- ============================================================
+-- 30. PUBLIC DISCOVERY VIEWS
+-- ============================================================
+-- Views deliberately expose only selected columns. They are owned by the
+-- migration/database owner; keep definitions narrow and review ownership.
+-- Public users should query these views rather than base tables.
+
+CREATE OR REPLACE VIEW public.public_published_jobs
+WITH (security_barrier = true)
+AS
+SELECT
+    j.id,
+    j.title,
+    j.description,
+    j.category_id,
+    j.workplace_type,
+    j.city,
+    j.location_description,
+    j.wage_min,
+    j.wage_max,
+    j.wage_basis,
+    j.employment_type,
+    j.workers_required,
+    j.shift_start,
+    j.shift_end,
+    j.start_date,
+    j.end_date,
+    j.application_deadline,
+    j.urgent,
+    j.created_at,
+    j.updated_at
+FROM public.jobs j
+JOIN public.profiles p ON p.id = j.employer_id
+WHERE j.status = 'published'
+  AND p.role = 'employer'
+  AND p.account_status = 'active';
+
+CREATE OR REPLACE VIEW public.public_job_skills
+WITH (security_barrier = true)
+AS
+SELECT js.job_id, js.skill_id, s.name AS skill_name
+FROM public.job_skills js
+JOIN public.jobs j ON j.id = js.job_id
+JOIN public.profiles p ON p.id = j.employer_id
+JOIN public.skills s ON s.id = js.skill_id
+WHERE j.status = 'published'
+  AND p.role = 'employer'
+  AND p.account_status = 'active'
+  AND s.active = TRUE;
+
+CREATE OR REPLACE VIEW public.public_reviews
+WITH (security_barrier = true)
+AS
+SELECT
+    r.id,
+    r.booking_id,
+    r.reviewee_id,
+    p.display_name AS reviewee_display_name,
+    r.rating,
+    r.comment,
+    r.created_at
+FROM public.reviews r
+JOIN public.bookings b ON b.id = r.booking_id
+JOIN public.profiles p ON p.id = r.reviewee_id
+WHERE b.status = 'completed'
+  AND p.account_status = 'active';
+
+REVOKE ALL ON public.public_published_jobs FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.public_job_skills FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.public_reviews FROM PUBLIC, anon, authenticated;
+
+GRANT SELECT ON public.public_published_jobs TO anon, authenticated;
+GRANT SELECT ON public.public_job_skills TO anon, authenticated;
+GRANT SELECT ON public.public_reviews TO anon, authenticated;
+
+
+-- ============================================================
+-- 31. TIMESTAMP TRIGGERS
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    NEW.updated_at := NOW();
+    RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.set_updated_at() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS jobs_set_updated_at ON public.jobs;
+CREATE TRIGGER jobs_set_updated_at
+BEFORE UPDATE ON public.jobs
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS applications_set_updated_at ON public.job_applications;
+CREATE TRIGGER applications_set_updated_at
+BEFORE UPDATE ON public.job_applications
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS bookings_set_updated_at ON public.bookings;
+CREATE TRIGGER bookings_set_updated_at
+BEFORE UPDATE ON public.bookings
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS memberships_set_updated_at ON public.cooperative_memberships;
+CREATE TRIGGER memberships_set_updated_at
+BEFORE UPDATE ON public.cooperative_memberships
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+-- ============================================================
+-- 32. INDEXES
+-- ============================================================
+
+CREATE INDEX IF NOT EXISTS idx_jobs_status_city
+ON public.jobs(status, city);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_created_at
+ON public.jobs(created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_employer
+ON public.jobs(employer_id);
+
+CREATE INDEX IF NOT EXISTS idx_job_skills_skill
+ON public.job_skills(skill_id);
+
+CREATE INDEX IF NOT EXISTS idx_applications_worker
+ON public.job_applications(worker_id);
+
+CREATE INDEX IF NOT EXISTS idx_applications_job_status
+ON public.job_applications(job_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_bookings_worker_start
+ON public.bookings(worker_id, scheduled_start);
+
+CREATE INDEX IF NOT EXISTS idx_bookings_customer_start
+ON public.bookings(customer_id, scheduled_start);
+
+CREATE INDEX IF NOT EXISTS idx_booking_history_booking_created
+ON public.booking_status_history(booking_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_payments_payer
+ON public.payment_records(payer_id);
+
+CREATE INDEX IF NOT EXISTS idx_payments_worker
+ON public.payment_records(worker_id);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_reviewee
+ON public.reviews(reviewee_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_complaints_submitter
+ON public.complaints(submitted_by, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_certificates_worker_status
+ON public.certificates(worker_id, verification_status);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_recipient_read
+ON public.notifications(recipient_id, read_at);
+
+CREATE INDEX IF NOT EXISTS idx_saved_workers_customer
+ON public.saved_workers(customer_id);
+
+CREATE INDEX IF NOT EXISTS idx_memberships_status
+ON public.cooperative_memberships(membership_status);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at
+ON public.audit_logs(created_at DESC);
+
+
+COMMIT;
+
+/*
+  Final deployment checklist:
+  - Test as anon, customer, worker, employer, and admin accounts.
+  - Verify users cannot alter protected statuses, ownership, payment amounts,
+    payment verification, complaint resolution, certificate review, or membership.
+  - Configure a trusted backend/RPC for protected state changes.
+  - Configure private Supabase Storage policies for certificate/evidence files.
+  - Review default privileges and existing grants in the project.
+  - A service_role key bypasses RLS; never expose it to browser code.
+*/

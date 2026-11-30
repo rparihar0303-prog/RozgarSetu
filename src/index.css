@@ -13,3 +13,10 @@ body { margin: 0; min-width: 320px; }
   .btn-secondary { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 font-semibold text-[#17365D] transition hover:-translate-y-0.5 hover:border-[#0F9D78] hover:text-[#0F9D78] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:ring-offset-2; }
   .card { @apply rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgba(23,54,93,0.06)]; }
 }
+@layer utilities {
+  .scrollbar-hidden {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-hidden::-webkit-scrollbar { display: none; }
+}
