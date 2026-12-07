@@ -1,22 +1,22 @@
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CheckCircle2,
-  ChevronRight,
   Search,
-  ClipboardList,
-  MapPin,
-  Clock3,
-  Plus,
-  AlertCircle,
   Loader2,
-  Send,
-  BriefcaseBusiness,
+  ChevronRight,
+  Zap,
+  Droplets,
+  Sparkles,
+  Hammer,
+  AirVent,
+  Grip,
+  ArrowRight,
   CalendarDays,
+  Users,
+  Check,
 } from 'lucide-react';
 
-import { useAuth } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import { Empty, ArrowIcon } from '../shared';
 
@@ -30,27 +30,29 @@ type WorkerProfile = {
   created_at: string | null;
 };
 
-type ServiceCategory = {
-  id: string;
+type QuickService = {
+  label: string;
+  match: RegExp;
+  icon: ReactNode;
+};
+
+type PopularService = {
   name: string;
+  price: string;
+  match: RegExp;
+  image: string;
+  icon: ReactNode;
 };
 
-type ServiceRequest = {
-  id: string;
-  title: string;
-  city: string;
-  area: string | null;
-  status: string;
-  routing_status: string;
-  urgency: string;
-  created_at: string;
-};
+const pageWrap = 'mx-auto w-full max-w-[1366px] px-5 sm:px-9';
 
-const inputClass =
-  'w-full rounded-xl border border-[#EAF1FB] bg-white px-4 py-3 text-sm text-[#102C59] outline-none transition placeholder:text-[#385477] focus:border-[#FF6B00] focus:ring-2 focus:ring-[#FF6B00]/10 disabled:bg-[#F4F7FC]';
+const HERO_IMAGE = '/customer-hero.png';
 
-const labelClass =
-  'mb-2 block text-sm font-semibold text-[#102C59]';
+function scrollToId(id: string) {
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
 function CustomerPageIntro({
   eyebrow,
@@ -63,12 +65,14 @@ function CustomerPageIntro({
 }) {
   return (
     <header className="rounded-2xl border border-[#EAF1FB] bg-white p-5 shadow-sm sm:p-7">
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#FF6B00]">
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0B57D0]">
         {eyebrow}
       </p>
-      <h1 className="mt-2 font-display text-2xl font-extrabold text-[#102C59] sm:text-3xl">
+
+      <h1 className="mt-2 font-display text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
         {title}
       </h1>
+
       <p className="mt-2 max-w-3xl text-sm leading-6 text-[#385477] sm:text-base">
         {text}
       </p>
@@ -87,7 +91,7 @@ function WorkerAvatar({
 
   return (
     <div
-      className={`grid ${size} shrink-0 place-items-center overflow-hidden rounded-xl bg-[#FFF1E8] font-bold text-[#FF6B00]`}
+      className={`grid ${size} shrink-0 place-items-center overflow-hidden rounded-xl bg-[#EAF1FB] font-bold text-[#0B57D0]`}
     >
       {worker.avatar_url && !imageFailed ? (
         <img
@@ -104,749 +108,368 @@ function WorkerAvatar({
   );
 }
 
-function getLocalDate() {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
+const quickServices: QuickService[] = [
+  {
+    label: 'Electrician',
+    match: /electric/i,
+    icon: <Zap size={27} className="text-[#F5A300]" fill="currentColor" />,
+  },
+  {
+    label: 'Plumber',
+    match: /plumb/i,
+    icon: <Droplets size={27} className="text-[#173E78]" />,
+  },
+  {
+    label: 'Cleaning',
+    match: /clean/i,
+    icon: <Sparkles size={27} className="text-[#F5A300]" />,
+  },
+  {
+    label: 'Carpenter',
+    match: /carpent/i,
+    icon: <Hammer size={27} className="text-[#7A4B1E]" />,
+  },
+  {
+    label: 'AC Repair',
+    match: /\bac\b|air/i,
+    icon: <AirVent size={27} className="text-[#0B57D0]" />,
+  },
+  {
+    label: 'More',
+    match: /^$/,
+    icon: <Grip size={27} className="text-[#12A36B]" />,
+  },
+];
 
-  return `${year}-${month}-${day}`;
-}
+const popularServices: PopularService[] = [
+  {
+    name: 'Electrician',
+    price: '₹199',
+    match: /electric/i,
+    image: '/services/electrician.jpg',
+    icon: <Zap size={32} />,
+  },
+  {
+    name: 'Plumbing',
+    price: '₹199',
+    match: /plumb/i,
+    image: '/services/plumbing.jpg',
+    icon: <Droplets size={32} />,
+  },
+  {
+    name: 'Home Cleaning',
+    price: '₹249',
+    match: /clean/i,
+    image: '/services/cleaning.jpg',
+    icon: <Sparkles size={32} />,
+  },
+  {
+    name: 'AC Service',
+    price: '₹399',
+    match: /\bac\b|air/i,
+    image: '/services/ac-service.jpg',
+    icon: <AirVent size={32} />,
+  },
+];
 
-function requestStatusLabel(status: string) {
-  const labels: Record<string, string> = {
-    awaiting_cooperative: 'Finding cooperative',
-    coordinating: 'Cooperative coordinating',
-    assigned: 'Worker assigned',
-    in_progress: 'Service in progress',
-    completed: 'Completed',
-    cancelled: 'Cancelled',
-  };
+function ServiceImage({
+  src,
+  icon,
+}: {
+  src: string;
+  icon: ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
 
-  return labels[status] || status.replace(/_/g, ' ');
-}
-
-function routingLabel(status: string) {
-  if (status === 'matched') return 'Cooperative matched';
-  if (status === 'unmatched') return 'Looking for a cooperative';
-  return 'Routing pending';
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const isCompleted = status === 'completed';
-  const isCancelled = status === 'cancelled';
-  const isAssigned = status === 'assigned';
-
-  const colorClass = isCompleted
-    ? 'bg-[#EAF1FB] text-[#173E78]'
-    : isCancelled
-      ? 'bg-[#FFF1E8] text-[#102C59]'
-      : isAssigned
-        ? 'bg-[#EAF1FB] text-[#173E78]'
-        : 'bg-[#FFF1E8] text-[#102C59]';
+  if (failed) {
+    return (
+      <div className="grid h-full w-full place-items-center bg-gradient-to-br from-[#DCE9FB] to-[#F2F6FC] text-[#0B57D0]">
+        {icon}
+      </div>
+    );
+  }
 
   return (
-    <span
-      className={`inline-flex rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${colorClass}`}
-    >
-      {requestStatusLabel(status)}
-    </span>
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="h-full w-full object-cover"
+    />
   );
 }
 
-function StatCard({
-  label,
-  value,
-  icon,
-  description,
-}: {
-  label: string;
-  value: string | number;
-  icon: ReactNode;
-  description: string;
-}) {
+function Skyline() {
   return (
-    <div className="rounded-2xl border border-[#EAF1FB] bg-white p-4 shadow-sm sm:p-5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-[#385477] sm:text-sm">
-            {label}
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 1200 240"
+      preserveAspectRatio="xMidYMax slice"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-full w-full opacity-60"
+    >
+      <g fill="#C9D5E8">
+        <rect x="560" y="120" width="46" height="120" />
+        <rect x="610" y="80" width="38" height="160" />
+        <rect x="652" y="140" width="52" height="100" />
+        <rect x="940" y="110" width="60" height="130" />
+        <rect x="1004" y="70" width="44" height="170" />
+        <rect x="1052" y="130" width="70" height="110" />
+      </g>
+
+      <g fill="#B7C6DE">
+        <path d="M250 240V190h40v-22h24v22h60v50z" />
+        <path d="M330 190l70-30 150-2v32z" />
+        <rect x="430" y="150" width="6" height="40" />
+      </g>
+
+      <g fill="#D7E0EE">
+        <ellipse cx="790" cy="200" rx="26" ry="40" />
+        <ellipse cx="840" cy="190" rx="22" ry="50" />
+        <ellipse cx="890" cy="205" rx="20" ry="36" />
+      </g>
+    </svg>
+  );
+}
+
+function Hero() {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  return (
+    <section className="relative overflow-hidden bg-gradient-to-r from-[#E9F0FB] via-[#F3F7FD] to-[#E4ECF8]">
+      <Skyline />
+
+      <div
+        className={`${pageWrap} relative grid items-center gap-4 py-5 md:grid-cols-[1.15fr_1fr] md:py-5`}
+      >
+        <div className="relative z-10">
+          <h1 className="font-display text-[32px] font-extrabold leading-[1.15] text-[#0F172A] sm:text-[38px]">
+            Get trusted help,
+            <br />
+            right when you <span className="text-[#0B57D0]">need it.</span>
+          </h1>
+
+          <p className="mt-3 max-w-[560px] text-[16px] font-medium leading-6 text-[#1E293B]">
+            Book skilled &amp; unskilled workers for home services, repairs,
+            cleaning and more - in just a few clicks!
           </p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-[#102C59] sm:text-3xl">
-            {value}
-          </p>
-          <p className="mt-1 text-xs text-[#385477]">{description}</p>
+
+          <Link
+            to="/customer/workers"
+            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0B57D0] px-5 py-2.5 text-base font-bold text-white shadow-md shadow-[#0B57D0]/25 transition hover:bg-[#0A49AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2A5B]"
+          >
+            Find Workers <ArrowRight size={19} />
+          </Link>
         </div>
 
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#FFF1E8] text-[#FF6B00] sm:h-11 sm:w-11">
-          {icon}
+        <div className="relative hidden h-[210px] md:block">
+          <div
+            className="absolute left-[6%] top-1 -rotate-[8deg] text-center text-[27px] leading-8 text-[#0F172A]"
+            style={{
+              fontFamily: "'Caveat', 'Segoe Script', 'Comic Sans MS', cursive",
+            }}
+          >
+            Work Made
+            <br />
+            Easier Than Ever!
+            <span className="mx-auto mt-1 block h-[5px] w-[80%] rounded-full bg-[#6B3FA0]" />
+          </div>
+
+          {!imageFailed && (
+            <img
+              src={HERO_IMAGE}
+              alt="Customer using RozgarSetu to find services"
+              onError={() => setImageFailed(true)}
+              className="absolute bottom-[-25px] right-0 h-[120%] max-w-none object-contain object-bottom"
+            />
+          )}
         </div>
       </div>
-    </div>
+    </section>
+  );
+}
+
+function HowItWorksStrip() {
+  const steps = [
+    {
+      title: 'Choose a Service',
+      text: 'Pick what you need',
+      icon: <CalendarDays size={29} className="text-[#0B57D0]" />,
+    },
+    {
+      title: 'Connect with a Worker',
+      text: 'View profiles & book',
+      icon: <Users size={29} className="text-[#0B57D0]" />,
+    },
+    {
+      title: 'Get the Job Done',
+      text: 'Rate & review',
+      icon: <Check size={22} className="text-white" strokeWidth={3} />,
+      done: true,
+    },
+  ];
+
+  return (
+    <section
+      id="how-it-works"
+      className="scroll-mt-24 bg-gradient-to-r from-[#E7EEFA] to-[#F1F5FC]"
+    >
+      <div
+        className={`${pageWrap} flex flex-col gap-5 py-5 lg:flex-row lg:items-center lg:gap-8`}
+      >
+        <div className="shrink-0 border-[#9FB0CB] lg:border-r lg:pr-8">
+          <h2 className="font-display text-[21px] font-extrabold leading-6 text-[#0F172A]">
+            How RozgarSetu
+            <br />
+            Works?
+          </h2>
+
+          <p className="mt-1 text-xs font-medium text-[#334155]">
+            Book. Track. Get it done.
+          </p>
+        </div>
+
+        <ol className="grid flex-1 items-center gap-4 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
+          {steps.flatMap((step, index) => {
+            const item = (
+              <li key={step.title} className="flex items-center gap-3">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0B2A5B] text-sm font-bold text-white">
+                  {index + 1}
+                </span>
+
+                {step.done ? (
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#12A36B]">
+                    {step.icon}
+                  </span>
+                ) : (
+                  <span className="shrink-0">{step.icon}</span>
+                )}
+
+                <div>
+                  <p className="text-sm font-bold text-[#0F172A]">
+                    {step.title}
+                  </p>
+                  <p className="text-xs text-[#475569]">{step.text}</p>
+                </div>
+              </li>
+            );
+
+            if (index === steps.length - 1) return [item];
+
+            return [
+              item,
+              <li
+                key={`arrow-${index}`}
+                aria-hidden="true"
+                className="hidden justify-center text-[#0B57D0] md:flex"
+              >
+                <ArrowRight size={24} />
+              </li>,
+            ];
+          })}
+        </ol>
+      </div>
+    </section>
   );
 }
 
 /**
- * Customer overview and service request management.
+ * Customer home page.
+ * Compact layout: Hero, service shortcuts, popular services and How It Works.
  */
 export function CustomerOverview() {
-  const { user, profile } = useAuth();
-
-  const [categories, setCategories] = useState<ServiceCategory[]>([]);
-  const [requests, setRequests] = useState<ServiceRequest[]>([]);
-
-  const [loadingCategories, setLoadingCategories] = useState(true);
-  const [loadingRequests, setLoadingRequests] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-
-  const [loadError, setLoadError] = useState('');
-  const [message, setMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
-
-  const [categoryId, setCategoryId] = useState('');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [city, setCity] = useState(profile?.city || '');
-  const [area, setArea] = useState(profile?.area || '');
-  const [address, setAddress] = useState('');
-  const [preferredDate, setPreferredDate] = useState('');
-  const [preferredTime, setPreferredTime] = useState('');
-  const [budgetMin, setBudgetMin] = useState('');
-  const [budgetMax, setBudgetMax] = useState('');
-  const [urgency, setUrgency] = useState('normal');
-
-  useEffect(() => {
-    if (profile?.city) setCity(profile.city);
-    if (profile?.area) setArea(profile.area);
-  }, [profile?.city, profile?.area]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadCategories = async () => {
-      const client = supabase;
-
-      if (!client) {
-        setLoadingCategories(false);
-        setErrorMessage('Supabase is not configured.');
-        return;
-      }
-
-      setLoadingCategories(true);
-
-      const { data, error } = await client
-        .from('skill_categories')
-        .select('id, name')
-        .order('name');
-
-      if (cancelled) return;
-
-      if (error) {
-        console.error('Unable to load service categories:', error);
-        setErrorMessage('Unable to load service categories. Please refresh the page.');
-        setCategories([]);
-      } else {
-        const rows = (data ?? []) as ServiceCategory[];
-        setCategories(rows);
-
-        if (rows.length > 0) {
-          setCategoryId((current) => current || rows[0].id);
-        }
-      }
-
-      setLoadingCategories(false);
-    };
-
-    void loadCategories();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const loadRequests = async () => {
-    const client = supabase;
-
-    if (!client || !user) {
-      setRequests([]);
-      setLoadingRequests(false);
+  const chooseService = (match: RegExp) => {
+    if (match.source === '^$') {
+      scrollToId('services');
       return;
     }
 
-    setLoadingRequests(true);
-    setLoadError('');
-
-    const { data, error } = await client
-      .from('service_requests')
-      .select(
-        'id, title, city, area, status, routing_status, urgency, created_at',
-      )
-      .eq('customer_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(5);
-
-    if (error) {
-      console.error('Unable to load customer service requests:', error);
-      setRequests([]);
-      setLoadError(error.message);
-    } else {
-      setRequests((data ?? []) as ServiceRequest[]);
-    }
-
-    setLoadingRequests(false);
+    scrollToId('request-service');
   };
-
-  useEffect(() => {
-    void loadRequests();
-  }, [user]);
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    const client = supabase;
-
-    setMessage('');
-    setErrorMessage('');
-
-    if (!client || !user) {
-      setErrorMessage('Please log in again to create a service request.');
-      return;
-    }
-
-    if (!categoryId) {
-      setErrorMessage('Please select a service category.');
-      return;
-    }
-
-    if (!city.trim()) {
-      setErrorMessage('Please enter your city.');
-      return;
-    }
-
-    if (budgetMin && Number(budgetMin) <= 0) {
-      setErrorMessage('Minimum budget must be greater than zero.');
-      return;
-    }
-
-    if (budgetMax && Number(budgetMax) <= 0) {
-      setErrorMessage('Maximum budget must be greater than zero.');
-      return;
-    }
-
-    if (budgetMin && budgetMax && Number(budgetMax) < Number(budgetMin)) {
-      setErrorMessage('Maximum budget cannot be lower than minimum budget.');
-      return;
-    }
-
-    setSubmitting(true);
-
-    try {
-      const { error } = await client.from('service_requests').insert({
-        customer_id: user.id,
-        category_id: categoryId,
-        title: title.trim(),
-        description: description.trim(),
-        city: city.trim(),
-        area: area.trim() || null,
-        address: address.trim() || null,
-        preferred_date: preferredDate || null,
-        preferred_time: preferredTime || null,
-        budget_min: budgetMin ? Number(budgetMin) : null,
-        budget_max: budgetMax ? Number(budgetMax) : null,
-        urgency,
-      });
-
-      if (error) {
-        console.error('Service request creation failed:', error);
-        setErrorMessage(error.message);
-        return;
-      }
-
-      setMessage(
-        'Your service request has been submitted successfully. You can track its status below.',
-      );
-
-      setTitle('');
-      setDescription('');
-      setAddress('');
-      setPreferredDate('');
-      setPreferredTime('');
-      setBudgetMin('');
-      setBudgetMax('');
-      setUrgency('normal');
-
-      await loadRequests();
-    } catch (error) {
-      console.error('Unexpected service request error:', error);
-      setErrorMessage('Something went wrong. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const completedCount = requests.filter(
-    (request) => request.status === 'completed',
-  ).length;
-
-  const activeCount = requests.filter(
-    (request) => !['completed', 'cancelled'].includes(request.status),
-  ).length;
 
   return (
-    <div className="space-y-6 bg-[#F4F7FC] sm:space-y-8">
+    <div className="bg-[#F4F7FC]">
+      <Hero />
 
-      <CustomerPageIntro
-        eyebrow="Customer workspace"
-        title={`Welcome, ${profile?.display_name || 'customer'}.`}
-        text="Request trusted local services and track your service coordination in one place."
-      />
-
-      {/* Statistics */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-        <StatCard
-          label="Recent requests"
-          value={loadingRequests ? '—' : requests.length}
-          icon={<ClipboardList size={21} />}
-          description="Your latest requests"
-        />
-
-        <StatCard
-          label="Completed"
-          value={loadingRequests ? '—' : completedCount}
-          icon={<CheckCircle2 size={21} />}
-          description="Successfully completed"
-        />
-
-        <div className="col-span-2 sm:col-span-1">
-          <StatCard
-            label="Active requests"
-            value={loadingRequests ? '—' : activeCount}
-            icon={<BriefcaseBusiness size={21} />}
-            description="Currently in progress"
-          />
+      {/* Service shortcuts */}
+      <section id="services" className="scroll-mt-24 bg-[#F8FAFE]">
+        <div className={`${pageWrap} py-5`}>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
+            {quickServices.map((service) => (
+              <button
+                key={service.label}
+                type="button"
+                onClick={() => chooseService(service.match)}
+                className="flex h-[74px] flex-col items-center justify-center gap-1.5 rounded-xl border border-[#E4EBF6] bg-white/70 text-sm font-semibold text-[#0F172A] shadow-sm transition hover:-translate-y-0.5 hover:border-[#0B57D0]/40 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B57D0]"
+              >
+                {service.icon}
+                <span className="text-[13px]">{service.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Request form and information */}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(270px,0.6fr)]">
-
-        <section className="overflow-hidden rounded-2xl border border-[#EAF1FB] bg-white shadow-sm">
-
-          {/* Form heading */}
-          <div className="bg-gradient-to-r from-[#102C59] to-[#173E78] p-5 text-white sm:p-7">
-            <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-[#FF6B00] text-white shadow-lg shadow-[#102C59]/20">
-              <Plus size={22} />
-            </div>
-
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#FFF1E8]">
-              New service request
-            </p>
-
-            <h2 className="mt-2 text-xl font-bold sm:text-2xl">
-              What service do you need?
+      {/* Popular services */}
+      <section className="bg-[#F8FAFE]">
+        <div
+          className={`${pageWrap} grid items-center gap-4 pb-5 lg:grid-cols-[230px_1fr]`}
+        >
+          <div>
+            <h2 className="font-display text-[29px] font-extrabold leading-8 text-[#0F172A]">
+              Popular Services
             </h2>
 
-            <p className="mt-2 max-w-xl text-sm leading-6 text-[#EAF1FB]">
-              Tell us what you need. Your selected service category and location
-              will be included with your request.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-5 p-4 sm:p-7">
-
-            {errorMessage && (
-              <div
-                role="alert"
-                className="flex gap-2 rounded-xl border border-[#FFF1E8] bg-[#FFF1E8] p-3 text-sm text-[#102C59]"
-              >
-                <AlertCircle size={18} className="mt-0.5 shrink-0" />
-                <span>{errorMessage}</span>
-              </div>
-            )}
-
-            {message && (
-              <div
-                role="status"
-                className="flex gap-2 rounded-xl border border-[#EAF1FB] bg-[#EAF1FB] p-3 text-sm text-[#173E78]"
-              >
-                <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
-                <span>{message}</span>
-              </div>
-            )}
-
-            <div className="grid gap-4 sm:grid-cols-2">
-
-              <label className="block sm:col-span-2">
-                <span className={labelClass}>
-                  Service category <span className="text-[#FF6B00]">*</span>
-                </span>
-
-                <select
-                  required
-                  value={categoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
-                  disabled={loadingCategories || categories.length === 0}
-                  className={inputClass}
-                >
-                  {loadingCategories && (
-                    <option value="">Loading categories...</option>
-                  )}
-
-                  {!loadingCategories && categories.length === 0 && (
-                    <option value="">No service categories available</option>
-                  )}
-
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block sm:col-span-2">
-                <span className={labelClass}>
-                  Request title <span className="text-[#FF6B00]">*</span>
-                </span>
-
-                <input
-                  required
-                  maxLength={120}
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Example: Need an electrician for home wiring"
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block sm:col-span-2">
-                <span className={labelClass}>
-                  Describe your requirement <span className="text-[#FF6B00]">*</span>
-                </span>
-
-                <textarea
-                  required
-                  minLength={10}
-                  maxLength={2000}
-                  rows={4}
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Explain the work, problem or service you need..."
-                  className={`${inputClass} resize-y`}
-                />
-              </label>
-
-              <label className="block">
-                <span className={labelClass}>
-                  City <span className="text-[#FF6B00]">*</span>
-                </span>
-
-                <div className="relative">
-                  <MapPin
-                    size={17}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#FF6B00]"
-                  />
-
-                  <input
-                    required
-                    value={city}
-                    onChange={(event) => setCity(event.target.value)}
-                    placeholder="e.g. Indore"
-                    className={`${inputClass} pl-10`}
-                  />
-                </div>
-              </label>
-
-              <label className="block">
-                <span className={labelClass}>Area / Locality</span>
-
-                <input
-                  value={area}
-                  onChange={(event) => setArea(event.target.value)}
-                  placeholder="e.g. Vijay Nagar"
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block sm:col-span-2">
-                <span className={labelClass}>Full address (optional)</span>
-
-                <input
-                  value={address}
-                  onChange={(event) => setAddress(event.target.value)}
-                  placeholder="House number, street or landmark"
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block">
-                <span className={labelClass}>Preferred date</span>
-
-                <div className="relative">
-                  <CalendarDays
-                    size={17}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#FF6B00]"
-                  />
-
-                  <input
-                    type="date"
-                    min={getLocalDate()}
-                    value={preferredDate}
-                    onChange={(event) => setPreferredDate(event.target.value)}
-                    className={`${inputClass} pl-10`}
-                  />
-                </div>
-              </label>
-
-              <label className="block">
-                <span className={labelClass}>Preferred time</span>
-
-                <div className="relative">
-                  <Clock3
-                    size={17}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#FF6B00]"
-                  />
-
-                  <input
-                    type="time"
-                    value={preferredTime}
-                    onChange={(event) => setPreferredTime(event.target.value)}
-                    className={`${inputClass} pl-10`}
-                  />
-                </div>
-              </label>
-
-              <label className="block">
-                <span className={labelClass}>Minimum budget (₹)</span>
-
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={budgetMin}
-                  onChange={(event) => setBudgetMin(event.target.value)}
-                  placeholder="Optional"
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block">
-                <span className={labelClass}>Maximum budget (₹)</span>
-
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={budgetMax}
-                  onChange={(event) => setBudgetMax(event.target.value)}
-                  placeholder="Optional"
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block sm:col-span-2">
-                <span className={labelClass}>Priority</span>
-
-                <select
-                  value={urgency}
-                  onChange={(event) => setUrgency(event.target.value)}
-                  className={inputClass}
-                >
-                  <option value="normal">Normal</option>
-                  <option value="urgent">Urgent</option>
-                  <option value="emergency">Emergency</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="flex gap-3 rounded-xl border border-[#EAF1FB] bg-[#EAF1FB] p-3.5">
-              <MapPin
-                size={18}
-                className="mt-0.5 shrink-0 text-[#173E78]"
-              />
-
-              <p className="text-xs leading-5 text-[#385477]">
-                Your selected category and location are included with the
-                request. Track any status updates in My Service Requests.
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={
-                submitting ||
-                loadingCategories ||
-                categories.length === 0
-              }
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FF6B00] px-5 py-3.5 font-semibold text-white shadow-md shadow-[#102C59]/10 transition hover:bg-[#E85F00] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#102C59]"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 size={18} className="animate-spin" />
-                  Submitting request...
-                </>
-              ) : (
-                <>
-                  <Send size={17} />
-                  Submit Service Request
-                </>
-              )}
-            </button>
-          </form>
-        </section>
-
-        {/* Information cards */}
-        <div className="space-y-5">
-
-          <section className="rounded-2xl border border-[#EAF1FB] bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="font-bold text-[#102C59]">Find local workers</h2>
-
-            <p className="mt-2 text-sm leading-6 text-[#385477]">
-              Explore public worker profiles and learn about available skills.
+            <p className="mt-2 text-sm font-semibold leading-5 text-[#1E293B]">
+              Top services people
+              <br />
+              book near you
             </p>
 
             <Link
               to="/customer/workers"
-              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#102C59] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#173E78] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF6B00]"
+              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#0B57D0] px-4 py-2.5 text-base font-bold text-white shadow-md shadow-[#0B57D0]/25 transition hover:bg-[#0A49AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2A5B]"
             >
-              Find workers <ArrowIcon />
+              View All Services <ArrowRight size={18} />
             </Link>
-          </section>
-
-          <section className="rounded-2xl border border-[#EAF1FB] bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#FFF1E8] text-[#FF6B00]">
-                <MapPin size={21} />
-              </div>
-
-              <div>
-                <h2 className="font-bold text-[#102C59]">
-                  Local cooperative network
-                </h2>
-                <p className="mt-1 text-xs text-[#385477]">
-                  Location-based service coordination
-                </p>
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm leading-6 text-[#385477]">
-              The selected service category and area are included with your
-              request to support service coordination.
-            </p>
-          </section>
-
-          <section className="rounded-2xl border border-[#EAF1FB] bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#EAF1FB] text-[#173E78]">
-                <Clock3 size={21} />
-              </div>
-
-              <div>
-                <h2 className="font-bold text-[#102C59]">
-                  Request tracking
-                </h2>
-                <p className="mt-1 text-xs text-[#385477]">
-                  Stay updated on your requests
-                </p>
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm leading-6 text-[#385477]">
-              Check whether your request is awaiting a cooperative, being
-              coordinated or has a worker assigned.
-            </p>
-          </section>
-        </div>
-      </div>
-
-      {/* My Service Requests */}
-      <section className="space-y-4">
-
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#FF6B00]">
-              Your activity
-            </p>
-
-            <h2 className="mt-1 text-xl font-bold text-[#102C59] sm:text-2xl">
-              My Service Requests
-            </h2>
-
-            <p className="mt-1 text-sm text-[#385477]">
-              Track the latest service requests submitted from your account.
-            </p>
           </div>
 
-          <span                     className="rounded-full bg-[#FFF1E8] px-3 py-1.5 text-xs font-semibold text-[#102C59]">
-            {requests.length} recent
-          </span>
-        </div>
-
-        {loadError && (
-          <div
-            role="alert"
-            className="rounded-xl border border-[#FFF1E8] bg-[#FFF1E8] p-4 text-sm text-[#102C59]"
-          >
-            Unable to load your requests: {loadError}
-          </div>
-        )}
-
-        {loadingRequests ? (
-          <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#EAF1FB] bg-white p-8 text-sm text-[#385477]">
-            <Loader2 size={18} className="animate-spin text-[#FF6B00]" />
-            Loading your requests...
-          </div>
-        ) : requests.length === 0 ? (
-          <div className="rounded-2xl border border-[#EAF1FB] bg-white p-5 sm:p-7">
-            <Empty
-              title="No service requests yet"
-              text="Your submitted service requests will appear here with their cooperative routing status."
-            />
-          </div>
-        ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {requests.map((request) => (
-              <article
-                key={request.id}
-                className="flex flex-col gap-4 rounded-2xl border border-[#EAF1FB] bg-white p-4 shadow-sm transition hover:border-[#FFF1E8] hover:shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-5"
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {popularServices.map((service) => (
+              <Link
+                key={service.name}
+                to="/customer/workers"
+                className="group overflow-hidden rounded-xl border border-[#E4EBF6] bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B57D0]"
               >
-                <div className="flex min-w-0 gap-3">
-                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#FFF1E8] text-[#FF6B00]">
-                    <ClipboardList size={20} />
-                  </div>
-
-                  <div className="min-w-0">
-                    <h3 className="truncate font-bold text-[#102C59]">
-                      {request.title}
-                    </h3>
-
-                    <p className="mt-1 flex items-center gap-1 text-xs text-[#385477]">
-                      <MapPin size={13} />
-                      {[request.area, request.city]
-                        .filter(Boolean)
-                        .join(', ')}
-                    </p>
-
-                    <p className="mt-2 text-xs font-semibold text-[#173E78]">
-                      {routingLabel(request.routing_status)}
-                    </p>
-                  </div>
+                <div className="h-[82px] w-full overflow-hidden">
+                  <ServiceImage src={service.image} icon={service.icon} />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                  <StatusBadge status={request.status} />
+                <div className="flex items-center justify-between gap-2 p-2.5">
+                  <div>
+                    <p className="text-sm font-bold text-[#0F172A]">
+                      {service.name}
+                    </p>
 
-                  {request.urgency !== 'normal' && (
-                    <span className="rounded-full bg-[#FFF1E8] px-3 py-1.5 text-xs font-semibold capitalize text-[#102C59]">
-                      {request.urgency}
-                    </span>
-                  )}
+                    <p className="mt-0.5 text-sm">
+                      <span className="font-bold text-[#12805C]">
+                        {service.price}
+                      </span>{' '}
+                      <span className="text-xs text-[#12805C]">onwards</span>
+                    </p>
+                  </div>
+
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-[#C9D5E8] text-[#0F172A] transition group-hover:border-[#0B57D0] group-hover:text-[#0B57D0]">
+                    <ArrowRight size={15} />
+                  </span>
                 </div>
-              </article>
+              </Link>
             ))}
           </div>
-        )}
+        </div>
       </section>
+
+      <HowItWorksStrip />
     </div>
   );
 }
@@ -885,9 +508,7 @@ export function CustomerWorkers() {
       while (true) {
         const { data, error } = await client
           .from('public_worker_profiles')
-          .select(
-            'id, display_name, avatar_url, city, area, bio, created_at',
-          )
+          .select('id, display_name, avatar_url, city, area, bio, created_at')
           .order('created_at', { ascending: false })
           .order('id', { ascending: true })
           .range(offset, offset + pageSize - 1);
@@ -896,6 +517,7 @@ export function CustomerWorkers() {
 
         if (error) {
           console.error('Unable to load public worker profiles:', error);
+
           setWorkers([]);
           setLoadError(
             `${error.message}. Check that the public_worker_profiles view exists and is accessible.`,
@@ -949,8 +571,7 @@ export function CustomerWorkers() {
     : workers;
 
   return (
-    <div className="space-y-6 bg-[#F4F7FC]">
-
+    <div className="space-y-6">
       <CustomerPageIntro
         eyebrow="Find workers"
         title="Search public worker profiles."
@@ -958,13 +579,13 @@ export function CustomerWorkers() {
       />
 
       <div className="flex items-center gap-3 rounded-2xl border border-[#EAF1FB] bg-white p-3 shadow-sm">
-        <Search className="ml-2 shrink-0 text-[#FF6B00]" />
+        <Search className="ml-2 shrink-0 text-[#0B57D0]" />
 
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search by name, city, area or bio"
-          className="min-w-0 flex-1 bg-transparent px-2 py-3 text-sm text-[#102C59] outline-none placeholder:text-[#385477] focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+          className="min-w-0 flex-1 bg-transparent px-2 py-3 text-sm text-[#0F172A] outline-none placeholder:text-[#7A8CA8] focus-visible:ring-2 focus-visible:ring-[#0B57D0]"
           aria-label="Search workers by name, city, area or bio"
         />
       </div>
@@ -972,42 +593,39 @@ export function CustomerWorkers() {
       {loadError && (
         <div
           role="alert"
-          className="rounded-xl border border-[#FFF1E8] bg-[#FFF1E8] p-4 text-sm text-[#102C59]"
+          className="rounded-xl border border-[#F8D0D0] bg-[#FDECEC] p-4 text-sm text-[#7F1D1D]"
         >
           {loadError}
         </div>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-
         {filteredWorkers.map((worker) => (
           <article
-            className="flex h-full flex-col rounded-2xl border border-[#EAF1FB] bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-[#FFF1E8] hover:shadow-lg sm:p-6"
+            className="flex h-full flex-col rounded-2xl border border-[#EAF1FB] bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-[#BFD3F2] hover:shadow-lg sm:p-6"
             key={worker.id}
           >
             <div className="flex items-center gap-3">
               <WorkerAvatar worker={worker} />
 
               <div className="min-w-0">
-                <h2 className="truncate font-bold text-[#102C59]">
+                <h2 className="truncate font-bold text-[#0F172A]">
                   {worker.display_name || 'Worker'}
                 </h2>
 
                 <p className="text-sm text-[#385477]">
-                  {[worker.city, worker.area]
-                    .filter(Boolean)
-                    .join(', ') || 'Location not listed'}
+                  {[worker.city, worker.area].filter(Boolean).join(', ') ||
+                    'Location not listed'}
                 </p>
               </div>
             </div>
 
             <p className="mt-4 line-clamp-3 text-sm leading-6 text-[#385477]">
-              {worker.bio ||
-                'Worker profile available for service requests.'}
+              {worker.bio || 'Worker profile available for service requests.'}
             </p>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <span className="rounded-full bg-[#EAF1FB] px-3 py-1 text-xs font-medium text-[#173E78]">
+              <span className="rounded-full bg-[#EAF1FB] px-3 py-1 text-xs font-medium text-[#0B57D0]">
                 Skills not listed publicly
               </span>
             </div>
@@ -1015,14 +633,14 @@ export function CustomerWorkers() {
             <dl className="mt-4 grid gap-2 border-t border-[#EAF1FB] pt-4 text-sm">
               <div className="flex justify-between gap-3">
                 <dt className="text-[#385477]">Experience</dt>
-                <dd className="text-right font-medium text-[#102C59]">
+                <dd className="text-right font-medium text-[#0F172A]">
                   Not specified
                 </dd>
               </div>
 
               <div className="flex justify-between gap-3">
                 <dt className="text-[#385477]">Expected wages</dt>
-                <dd className="text-right font-medium text-[#102C59]">
+                <dd className="text-right font-medium text-[#0F172A]">
                   Not specified
                 </dd>
               </div>
@@ -1042,14 +660,14 @@ export function CustomerWorkers() {
             <div className="mt-auto grid grid-cols-1 gap-2 pt-5 sm:grid-cols-2">
               <Link
                 to={`/workers/${worker.id}`}
-                className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-[#102C59] px-4 py-2 text-sm font-semibold text-[#102C59] transition hover:bg-[#EAF1FB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF6B00]"
+                className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-[#0B2A5B] px-4 py-2 text-sm font-semibold text-[#0B2A5B] transition hover:bg-[#EAF1FB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B57D0]"
               >
                 View Profile <ChevronRight size={15} />
               </Link>
 
               <Link
                 to="/customer"
-                className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-[#FF6B00] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#E85F00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#102C59]"
+                className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-[#0B57D0] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0A49AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2A5B]"
               >
                 Request Service <ArrowIcon />
               </Link>
@@ -1078,7 +696,7 @@ export function CustomerWorkers() {
           <div className="py-8 text-center text-sm text-[#385477] sm:col-span-2 xl:col-span-3">
             <Loader2
               size={20}
-              className="mx-auto mb-2 animate-spin text-[#FF6B00]"
+              className="mx-auto mb-2 animate-spin text-[#0B57D0]"
             />
             Loading worker profiles...
           </div>

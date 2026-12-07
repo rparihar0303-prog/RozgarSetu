@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   Eye,
   EyeOff,
   Handshake,
@@ -12,10 +13,8 @@ import {
   UserPlus,
   Zap,
 } from 'lucide-react';
-import { supabase } from './supabase';
 
-const WORKERS_IMG =
-  'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=85&fit=crop';
+import { supabase, supabaseConfigError } from './supabase';
 
 export function Login() {
   const navigate = useNavigate();
@@ -33,7 +32,9 @@ export function Login() {
     setLoading(true);
 
     if (!supabase) {
-      setErrorMsg('Supabase is not configured properly.');
+      setErrorMsg(
+        supabaseConfigError || 'Supabase configuration is missing.'
+      );
       setLoading(false);
       return;
     }
@@ -49,11 +50,9 @@ export function Login() {
         return;
       }
 
-
       if (data.user) {
         const state = location.state as { from?: unknown } | null;
 
-        // Fetch the user's actual role from profiles table
         const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('role, account_status')
@@ -62,13 +61,20 @@ export function Login() {
 
         if (profileError || !profile) {
           await supabase.auth.signOut();
-          setErrorMsg('Your profile was not found. Please contact support.');
+
+          setErrorMsg(
+            profileError
+              ? `Unable to load your profile: ${profileError.message}`
+              : 'Your profile was not found. Please contact support.'
+          );
           return;
         }
 
         if (profile.account_status !== 'active') {
           await supabase.auth.signOut();
-          setErrorMsg('Your account is not active. Please contact support.');
+          setErrorMsg(
+            'Your account is not active. Please contact support.'
+          );
           return;
         }
 
@@ -76,7 +82,9 @@ export function Login() {
 
         if (!allowedRoles.includes(profile.role)) {
           await supabase.auth.signOut();
-          setErrorMsg('You are not authorized to access this login.');
+          setErrorMsg(
+            'You are not authorized to access this login.'
+          );
           return;
         }
 
@@ -94,12 +102,11 @@ export function Login() {
 
         navigate(`/${profile.role}`, { replace: true });
       }
-
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'An unexpected error occurred.',
+          : 'An unexpected error occurred.'
       );
     } finally {
       setLoading(false);
@@ -107,29 +114,37 @@ export function Login() {
   };
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center overflow-x-hidden bg-[#F1F4FA] px-3 py-6 sm:px-6 sm:py-8">
+    <main className="flex h-dvh min-h-0 w-full items-center justify-center overflow-hidden bg-[#F1F4FA] p-2 sm:p-4 lg:p-6">
 
       {/* Main Login Container */}
-      <div className="mx-auto grid min-h-[590px] w-full max-w-[1050px] grid-cols-1 overflow-hidden rounded-[26px] border border-white bg-white shadow-[0_20px_60px_rgba(7,34,71,0.12)] lg:grid-cols-12">
+      <div className="mx-auto grid h-full min-h-0 w-full max-w-[1200px] grid-cols-1 grid-rows-[minmax(0,0.85fr)_minmax(0,1.15fr)] overflow-hidden rounded-[26px] border border-white bg-white shadow-[0_20px_60px_rgba(7,34,71,0.12)] sm:grid-rows-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:grid-cols-12 lg:grid-rows-1">
 
         {/* Left Section */}
-        <section className="relative flex min-w-0 flex-col justify-center overflow-hidden bg-gradient-to-br from-[#F0F5FF] via-white to-[#E5EEFF] px-6 py-10 sm:px-8 lg:col-span-5 lg:px-8">
+        <section className="relative flex min-h-0 min-w-0 flex-col justify-center overflow-hidden bg-gradient-to-br from-[#F0F5FF] via-white to-[#E5EEFF] px-5 py-3 sm:px-10 sm:py-5 lg:col-span-6 lg:px-12 lg:py-10">
+
+          <Link
+            to="/"
+            className="absolute left-5 top-3 z-20 inline-flex items-center gap-2 rounded-lg border border-blue-100 bg-white/90 px-3 py-2 text-xs font-semibold text-[#072247] shadow-sm transition hover:bg-white sm:left-10 sm:top-5 sm:text-sm lg:left-12"
+          >
+            <ArrowLeft size={15} />
+            Back to Home
+          </Link>
 
           {/* Decorative Background */}
           <div className="pointer-events-none absolute -left-24 -top-24 h-64 w-64 rounded-full bg-blue-100/70 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-20 -right-16 h-64 w-64 rounded-full bg-sky-100/80 blur-3xl" />
 
           <div className="relative z-10">
-            <span className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white/80 px-3 py-1.5 text-xs font-semibold text-[#072247] shadow-sm">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#0755c9] bg-white/80 px-3 py-1.5 text-[10px] font-semibold text-[#0755c9] shadow-sm sm:text-xs">
               <ShieldCheck size={14} />
               Trusted Work Connections
             </span>
 
-            <p className="mt-8 text-2xl font-bold tracking-tight text-slate-800 sm:text-3xl">
+            <p className="mt-3 text-xl font-bold tracking-tight text-slate-800 sm:mt-8 sm:text-3xl">
               Welcome to
             </p>
 
-            <h1 className="mt-1 break-words font-display text-4xl font-black leading-tight tracking-tight text-[#072247] sm:text-5xl">
+            <h1 className="mt-1 break-words font-display text-3xl font-black leading-tight tracking-tight text-[#072247] sm:text-5xl">
               Rozgar Setu
             </h1>
 
@@ -148,14 +163,14 @@ export function Login() {
               />
             </svg>
 
-            <p className="mt-5 max-w-md text-sm font-medium leading-relaxed text-slate-600 sm:text-base">
+            <p className="mt-2 max-w-md text-xs font-medium leading-relaxed text-slate-600 sm:mt-5 sm:text-base">
               A Digital Platform that Connects Customers with Skilled
               Workers for Everyday Work Needs.
             </p>
           </div>
 
-          {/* Features */}
-          <div className="relative z-10 mt-9 flex items-center justify-between gap-2 sm:justify-start sm:gap-5">
+          {/* Features - Hidden on small mobile screens */}
+          <div className="relative z-10 mt-5 hidden items-center justify-start gap-2 sm:flex sm:gap-3 lg:mt-9">
 
             <div className="flex min-w-0 flex-col items-center text-center">
               <div className="grid h-10 w-10 place-items-center rounded-xl bg-white text-[#072247] shadow-sm">
@@ -191,37 +206,23 @@ export function Login() {
           </div>
         </section>
 
-        {/* Center Image Section */}
-        <section className="relative hidden min-w-0 items-end justify-center overflow-hidden bg-[#EAF1FC] lg:col-span-3 lg:flex">
+        {/* Right Login Section - White Background */}
+        <section className="flex min-h-0 min-w-0 items-center justify-center overflow-y-auto bg-white px-3 py-3 sm:px-8 sm:py-5 lg:col-span-6 lg:overflow-visible lg:px-10 lg:py-8">
 
-          <div className="absolute left-1/2 top-1/2 h-[280px] w-[280px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-blue-100 to-sky-50" />
-
-          <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#072247]/20 to-transparent" />
-
-          <img
-            src={WORKERS_IMG}
-            alt="Skilled Indian workers"
-            className="relative z-10 h-[330px] w-full object-cover object-center drop-shadow-xl"
-          />
-
-        </section>
-
-        {/* Right Login Section */}
-        <section className="flex min-w-0 items-center justify-center bg-gradient-to-br from-white via-[#FBFCFF] to-[#EDF3FF] px-4 py-8 sm:px-6 lg:col-span-4 lg:px-4">
-
-          <div className="w-full max-w-[350px] rounded-[22px] border border-blue-100 bg-gradient-to-br from-white via-white to-[#F2F6FF] p-5 shadow-[0_15px_40px_rgba(7,34,71,0.10)] sm:p-6">
+          <div className="flex min-h-[520px] w-full max-w-[440px] flex-col justify-center rounded-[22px] border border-blue-100 bg-gradient-to-br from-white via-white to-[#F2F6FF] p-5 shadow-[0_15px_40px_rgba(7,34,71,0.10)] sm:min-h-[700px] sm:p-7">
+          
 
             {/* Form Heading */}
             <div className="text-center">
-              <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-blue-50 text-[#072247] shadow-sm">
+              <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-2xl bg-blue-50 text-[#072247] shadow-sm sm:mb-4 sm:h-12 sm:w-12">
                 <LogIn size={23} />
               </div>
 
-              <h2 className="text-2xl font-bold tracking-tight text-[#072247] sm:text-[25px]">
+              <h2 className="text-xl font-bold tracking-tight text-[#072247] sm:text-[25px]">
                 Login to Your Account
               </h2>
 
-              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+              <p className="mt-1 text-[11px] text-slate-500 sm:text-sm">
                 Welcome back to your Rozgar Setu account.
               </p>
             </div>
@@ -230,18 +231,18 @@ export function Login() {
             {errorMsg && (
               <div
                 role="alert"
-                className="mt-4 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700"
+                className="mt-3 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700"
               >
                 {errorMsg}
               </div>
             )}
 
             {/* Login Form */}
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-4 space-y-3 sm:mt-6 sm:space-y-4">
 
               {/* Email */}
               <div>
-                <label className="mb-2 block text-xs font-semibold text-[#072247]">
+                <label className="mb-1.5 block text-xs font-semibold text-[#072247] sm:mb-2">
                   User ID (Email Address)
                 </label>
 
@@ -257,14 +258,14 @@ export function Login() {
                     value={emailOrUserId}
                     onChange={(e) => setEmailOrUserId(e.target.value)}
                     placeholder="Enter your email address"
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:py-3"
                   />
                 </div>
               </div>
 
               {/* Password */}
               <div>
-                <label className="mb-2 block text-xs font-semibold text-[#072247]">
+                <label className="mb-1.5 block text-xs font-semibold text-[#072247] sm:mb-2">
                   Password
                 </label>
 
@@ -280,13 +281,15 @@ export function Login() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-11 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-11 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:py-3"
                   />
 
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={
+                      showPassword ? 'Hide password' : 'Show password'
+                    }
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-[#072247]"
                   >
                     {showPassword ? (
@@ -312,7 +315,7 @@ export function Login() {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#072247] py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-[#10396F] disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0755c9] py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#10396F] disabled:cursor-not-allowed disabled:opacity-60 sm:py-3.5"
               >
                 <LogIn size={18} />
                 <span>{loading ? 'Logging in...' : 'Login'}</span>
@@ -321,7 +324,7 @@ export function Login() {
             </form>
 
             {/* Divider */}
-            <div className="relative my-5 text-center">
+            <div className="relative my-4 text-center sm:my-5">
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-slate-200" />
               </div>
@@ -334,7 +337,7 @@ export function Login() {
             {/* Sign Up Button */}
             <Link
               to="/register"
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#072247] bg-white py-3 text-sm font-bold text-[#072247] transition hover:bg-blue-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#0755c9] bg-white py-2.5 text-sm font-bold text-[#0755c9] transition hover:bg-blue-50 sm:py-3"
             >
               <UserPlus size={18} />
               <span>New Sign Up</span>

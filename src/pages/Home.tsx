@@ -1,28 +1,25 @@
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Fragment, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BriefcaseBusiness,
-  CarFront,
+  CalendarCheck,
   ChevronRight,
-  Clock3,
-  Droplets,
-  Hammer,
-  MapPin,
-  Paintbrush,
-  Search,
-  ShieldCheck,
-  SprayCan,
-  Users,
-  Zap,
+  HardHat,
+  Home as HomeIcon,
+  Sprout,
+  TrendingUp,
+  User,
+  UserPlus,
+  Utensils,
 } from 'lucide-react';
 
 import { supabase } from '../lib/supabase';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
-import { Feature } from '../components/Feature';
 import { JobCard } from '../components/JobCard';
+import homePageImage from '../images/home_page_image.png';
 
 type Job = {
   id: string;
@@ -37,23 +34,37 @@ type Job = {
 };
 
 const categories = [
-  { name: 'Electrical Work', search: 'Electricians', icon: Zap },
-  { name: 'Plumbing', search: 'Plumbers', icon: Droplets },
-  { name: 'Carpentry', search: 'Carpenters', icon: Hammer },
-  { name: 'Painting', search: 'Painting', icon: Paintbrush },
-  { name: 'Cleaning', search: 'Cleaning staff', icon: SprayCan },
-  { name: 'Driving', search: 'Drivers', icon: CarFront },
+  { name: 'Home Services', search: 'Home Services', icon: HomeIcon },
+  { name: 'Hotels & Restaurants', search: 'Hotels', icon: Utensils },
+  { name: 'Office & Commercial', search: 'Office', icon: BriefcaseBusiness },
+  { name: 'Agriculture & Farms', search: 'Agriculture', icon: Sprout },
+  { name: 'Construction & Warehouse', search: 'Construction', icon: HardHat },
+];
+
+const steps = [
+  {
+    title: '1. Create Your Profile',
+    text: 'Register as a worker or requester',
+    icon: UserPlus,
+  },
+  {
+    title: '2. Connect & Book',
+    text: 'Find the right match and book easily',
+    icon: CalendarCheck,
+  },
+  {
+    title: '3. Track Work & Earnings',
+    text: 'Monitor progress and get paid',
+    icon: TrendingUp,
+  },
 ];
 
 export default function Home() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [jobsLoading, setJobsLoading] = useState(true);
   const [jobsError, setJobsError] = useState('');
-  const [search, setSearch] = useState('');
-  const [location, setLocation] = useState('');
 
-  const navigate = useNavigate();
-
+  // Backend: latest published jobs (unchanged)
   useEffect(() => {
     const client = supabase;
 
@@ -80,9 +91,7 @@ export default function Home() {
 
       if (error) {
         console.error('Unable to load latest published jobs:', error);
-        setJobsError(
-          'Unable to load published jobs. Please try again later.',
-        );
+        setJobsError('Unable to load published jobs. Please try again later.');
       } else {
         setJobs((data ?? []) as Job[]);
       }
@@ -94,9 +103,7 @@ export default function Home() {
       console.error('Unable to load latest published jobs:', error);
 
       if (!cancelled) {
-        setJobsError(
-          'Unable to load published jobs. Please try again later.',
-        );
+        setJobsError('Unable to load published jobs. Please try again later.');
         setJobsLoading(false);
       }
     });
@@ -106,396 +113,202 @@ export default function Home() {
     };
   }, []);
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    const params = new URLSearchParams();
-
-    if (search.trim()) {
-      params.set('search', search.trim());
-    }
-
-    if (location) {
-      params.set('city', location);
-    }
-
-    const query = params.toString();
-
-    navigate(query ? `/workers?${query}` : '/workers');
-  };
-
   return (
     <>
       <Header />
 
-      <main>
-        {/* Hero Section */}
-        <section className="relative overflow-hidden bg-mist">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-28 -top-32 h-96 w-96 rounded-full bg-teal/10 blur-3xl"
-          />
+      <main className="w-full min-w-0">
 
-          <div className="container-shell relative grid items-center gap-10 py-14 sm:py-16 lg:grid-cols-[1.02fr_.98fr] lg:gap-14 lg:py-20">
-            <div className="min-w-0">
-              <p className="mb-5 text-xs font-bold uppercase tracking-[.2em] text-teal">
-                Connecting skills with opportunity
-              </p>
+        {/* ================= Hero ================= */}
+        <section className="w-full overflow-hidden rounded-b-2xl bg-gradient-to-b from-[#e8f0fe] to-[#eef4ff] shadow-[0_10px_22px_rgba(15,23,42,0.12)]">
+          <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-5 px-5 py-8 sm:px-8 md:grid-cols-[1.1fr_0.9fr] md:gap-8 md:px-10 lg:min-h-[340px] lg:grid-cols-[1.1fr_0.9fr] lg:gap-12 lg:px-12 lg:py-10">
 
-              <h1 className="font-display max-w-2xl text-4xl font-extrabold leading-[1.08] tracking-[-.045em] text-navy sm:text-5xl lg:text-[3.55rem] xl:text-6xl">
-                Every skill has a place. Every person has{' '}
-                <span className="text-teal">potential.</span>
+            <div className="flex flex-col items-start justify-center">
+              <h1 className="max-w-2xl text-[1.8rem] font-bold leading-[1.2] text-slate-900 sm:text-4xl lg:text-[2.65rem]">
+                Better Jobs for Workers.
+                <span className="mt-1 block text-[#0b57d0]">
+                  Better Services for Customers.
+                </span>
               </h1>
 
-              <p className="mt-5 max-w-xl text-base leading-7 text-muted sm:text-lg sm:leading-8">
-                Discover skilled workers, find meaningful jobs and connect
-                local talent with people who need their skills.
+              <p className="mb-6 mt-4 max-w-xl text-base font-medium leading-relaxed text-slate-700 sm:text-lg lg:text-xl">
+                Your Bridge to Better Opportunities, Helping workers find jobs,
+                customers find services
               </p>
 
-              <div className="mt-7 flex flex-wrap gap-3">
+              <div className="flex w-full flex-wrap gap-3 sm:w-auto sm:gap-4">
                 <Link
                   to="/workers"
-                  className="btn-primary min-h-12 px-6 shadow-md shadow-navy/15"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#0a46b8] bg-[#0a46b8] px-5 py-3 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-[#083b9c] sm:px-6 sm:text-base"
                 >
-                  Find a Worker <ArrowRight size={18} />
+                  <User size={19} />
+                  Find a Worker
+                  <ArrowRight size={18} />
                 </Link>
 
                 <Link
                   to="/jobs"
-                  className="btn-secondary min-h-12 px-6"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#0b57d0] bg-white px-5 py-3 text-sm font-semibold text-[#0a2a6c] transition duration-200 hover:-translate-y-0.5 hover:bg-blue-50 sm:px-6 sm:text-base"
                 >
-                  Explore Jobs
+                  <BriefcaseBusiness size={19} className="text-[#0b57d0]" />
+                  Find a Job
+                  <ArrowRight size={18} className="text-[#0b57d0]" />
                 </Link>
               </div>
-
-              <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-muted">
-                <span className="inline-flex items-center gap-2">
-                  <Zap size={16} className="text-teal" />
-                  Skill-first discovery
-                </span>
-
-                <span className="inline-flex items-center gap-2">
-                  <ShieldCheck size={16} className="text-teal" />
-                  Organised connections
-                </span>
-              </div>
             </div>
 
-            {/* Hero Visual */}
-            <div className="relative mx-auto w-full max-w-xl min-w-0">
-              <div
-                aria-hidden="true"
-                className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-teal/20 via-transparent to-blue/10 blur-xl"
-              />
-
-              <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#102c4a] via-[#15365D] to-[#0d5f55] p-6 text-white shadow-[0_26px_64px_rgba(21,54,93,0.24)] sm:p-8">
-                <div
-                  aria-hidden="true"
-                  className="absolute -right-16 -top-20 h-56 w-56 rounded-full border border-white/10 bg-white/[0.035]"
-                />
-
-                <div className="relative">
-                  <p className="text-[10px] font-bold uppercase tracking-[.2em] text-emerald-200">
-                    RozgarSetu · Skills meet opportunity
-                  </p>
-
-                  <h2 className="mt-4 max-w-md font-display text-2xl font-bold leading-tight sm:text-3xl">
-                    Skills connect people. Opportunities build futures.
-                  </h2>
-
-                  <div className="mt-7 grid gap-3 sm:grid-cols-2">
-                    <article className="rounded-2xl border border-white/10 bg-white/[0.08] p-4 shadow-lg backdrop-blur-sm">
-                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-300/15 text-emerald-200">
-                        <Zap size={20} />
-                      </span>
-
-                      <p className="mt-4 text-[10px] font-semibold uppercase tracking-[.14em] text-white/55">
-                        Skill category
-                      </p>
-
-                      <p className="mt-1 font-display text-base font-bold">
-                        Electrical Work
-                      </p>
-
-                      <p className="mt-1 text-xs text-white/60">
-                        Find skilled hands for every task
-                      </p>
-                    </article>
-
-                    <article className="rounded-2xl border border-white/10 bg-white/[0.08] p-4 shadow-lg backdrop-blur-sm sm:translate-y-5">
-                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/10 text-emerald-200">
-                        <Hammer size={20} />
-                      </span>
-
-                      <p className="mt-4 text-[10px] font-semibold uppercase tracking-[.14em] text-white/55">
-                        Skill category
-                      </p>
-
-                      <p className="mt-1 font-display text-base font-bold">
-                        Carpentry &amp; Home Services
-                      </p>
-
-                      <p className="mt-1 text-xs text-white/60">
-                        Local skills, meaningful work
-                      </p>
-                    </article>
-                  </div>
-
-                  <div className="mt-7 flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.06] px-3 py-3 sm:mt-9">
-                    <div className="flex items-center gap-3">
-                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-teal font-display text-lg font-extrabold text-white">
-                        R
-                      </span>
-
-                      <div>
-                        <p className="font-display text-sm font-extrabold">
-                          Rozgar
-                          <span className="text-emerald-300">Setu</span>
-                        </p>
-
-                        <p className="mt-0.5 text-[10px] text-white/55">
-                          A bridge from skill to opportunity
-                        </p>
-                      </div>
-                    </div>
-
-                    <span className="hidden items-center gap-1.5 text-xs font-medium text-emerald-200 sm:flex">
-                      <MapPin size={14} />
-                      Made for local work
-                    </span>
-                  </div>
-                </div>
-              </div>
+            <div className="flex w-full items-center justify-center md:justify-end">
+              <img
+                src={homePageImage}
+                alt="A worker and a customer shaking hands"
+                className="h-auto max-h-[300px] w-full max-w-[680px] object-contain sm:max-h-[380px] sm:max-w-[800px] lg:max-h-[520px] lg:max-w-[1100px] lg:-translate-x-[35px] lg:scale-[1.18]"/>
             </div>
+
           </div>
         </section>
 
-        {/* Search Section */}
-        <section className="container-shell relative z-10 -mt-2 pb-2 sm:-mt-5">
-          <form
-            onSubmit={submitSearch}
-            className="card grid gap-2 rounded-2xl p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,.75fr)_auto] sm:items-center sm:p-4"
-          >
-            <label className="flex min-w-0 items-center gap-3 rounded-xl bg-mist px-4 py-3.5 focus-within:ring-2 focus-within:ring-teal/15">
-              <Search size={19} className="shrink-0 text-teal" />
+        {/* ================= Work Categories ================= */}
+        <section className="mx-auto w-full max-w-[1440px] px-5 pb-5 pt-12 sm:px-8 lg:px-12 lg:pt-14">
 
-              <input
-                aria-label="Search a skill or job title"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search a skill or job title"
-                className="w-full min-w-0 bg-transparent text-sm text-navy outline-none placeholder:text-muted"
-              />
-            </label>
+          <h2 className="text-center text-2xl font-bold text-[#0a2a6c] sm:text-[1.8rem]">
+            Explore <span className="text-[#0b57d0]">Work Categories</span>
+          </h2>
 
-            <label className="flex min-w-0 items-center gap-3 rounded-xl bg-mist px-4 py-3.5 focus-within:ring-2 focus-within:ring-teal/15">
-              <MapPin size={18} className="shrink-0 text-teal" />
-
-              <select
-                aria-label="Select a location"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                className="w-full min-w-0 bg-transparent text-sm text-muted outline-none"
-              >
-                <option value="">Any location</option>
-                <option>Bhopal</option>
-                <option>Indore</option>
-                <option>Delhi</option>
-                <option>Mumbai</option>
-              </select>
-            </label>
-
-            <button className="btn-primary min-h-12 w-full px-5 sm:w-auto">
-              Search Opportunities <ArrowRight size={17} />
-            </button>
-          </form>
-        </section>
-
-        {/* Explore by Skill */}
-        <section className="container-shell py-16 sm:py-20">
-          <div className="flex flex-wrap items-end justify-between gap-5">
-            <div>
-              <p className="text-sm font-bold uppercase tracking-[.14em] text-teal">
-                Explore by skill
-              </p>
-
-              <h2 className="mt-2 font-display text-3xl font-extrabold text-navy sm:text-4xl">
-                Find work by skill.
-              </h2>
-            </div>
-
-            <Link
-              to="/workers"
-              className="flex items-center gap-1 font-bold text-blue"
-            >
-              View all workers <ChevronRight size={17} />
-            </Link>
-          </div>
-
-          <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {categories.map(({ name, search: categorySearch, icon: Icon }) => (
+          <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5 lg:gap-5">
+            {categories.map(({ name, search, icon: Icon }) => (
               <Link
                 key={name}
-                to={`/workers?search=${encodeURIComponent(categorySearch)}`}
-                className="group flex min-h-32 min-w-0 flex-col items-start justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_4px_16px_rgba(23,54,93,0.035)] transition duration-200 hover:-translate-y-1 hover:border-teal/30 hover:shadow-[0_12px_26px_rgba(23,54,93,0.09)] sm:p-5"
+                to={`/workers?search=${encodeURIComponent(search)}`}
+                className="flex min-h-[125px] flex-col items-center justify-center gap-3 rounded-2xl border border-slate-100 bg-white px-3 py-5 text-center shadow-sm transition duration-200 hover:-translate-y-1 hover:border-blue-100 hover:shadow-lg sm:min-h-[145px] sm:gap-4"
               >
-                <span className="flex w-full items-center justify-between">
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-teal/10 text-teal transition group-hover:bg-teal group-hover:text-white">
-                    <Icon size={20} />
-                  </span>
-
-                  <ChevronRight
-                    size={17}
-                    className="text-slate-300 transition group-hover:translate-x-1 group-hover:text-teal"
-                  />
-                </span>
-
-                <span className="mt-5 text-sm font-bold leading-5 text-navy">
+                <Icon
+                  size={42}
+                  strokeWidth={2.1}
+                  className="shrink-0 text-[#0b57d0] sm:h-11 sm:w-11"
+                />
+                <span className="text-sm font-semibold leading-snug text-[#0a2a6c] sm:text-base">
                   {name}
-                </span>
-
-                <span className="mt-1 text-xs font-medium text-muted group-hover:text-teal">
-                  Explore skill
                 </span>
               </Link>
             ))}
           </div>
+
         </section>
 
-        {/* Why Rozgar Setu */}
-        <section className="bg-white py-16 sm:py-20">
-          <div className="container-shell">
-            <div className="max-w-2xl">
-              <p className="text-sm font-bold uppercase tracking-[.14em] text-teal">
-                Why Rozgar Setu
-              </p>
+        {/* ================= How it works ================= */}
+        <section className="mx-auto w-full max-w-[1440px] px-5 py-7 sm:px-8 lg:px-12 lg:py-9">
 
-              <h2 className="mt-3 font-display text-3xl font-extrabold text-navy sm:text-4xl">
-                A simpler way to move from skill to opportunity.
-              </h2>
-            </div>
+          <div className="rounded-2xl bg-[#e6eefb] px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
 
-            <div className="mt-12 grid gap-5 md:grid-cols-3">
-              <Feature
-                icon={<Users />}
-                title="Worker-first profiles"
-                text="Skills, experience and training come together in one place, so every profile tells a fuller story."
-              />
+            <h2 className="text-center text-2xl font-bold text-[#0a2a6c] sm:text-[1.8rem]">
+              How <span className="text-[#0b57d0]">Rozgar Setu</span> Works
+            </h2>
 
-              <Feature
-                icon={<Clock3 />}
-                title="Clear availability"
-                text="Simple schedules help customers and businesses connect with the right person at the right time."
-              />
+            <div className="mt-8 grid grid-cols-1 items-center gap-6 md:grid-cols-[1fr_auto_1fr_auto_1fr] md:gap-4 lg:gap-7">
 
-              <Feature
-                icon={<ShieldCheck />}
-                title="Organised records"
-                text="Bookings, reviews and payment details stay organised throughout every connection."
-              />
+              {steps.map(({ title, text, icon: Icon }, index) => (
+                <Fragment key={title}>
+                  <div className="flex items-center gap-4 sm:gap-5">
+                    <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[#d6e4fb] text-[#0b57d0] sm:h-[72px] sm:w-[72px]">
+                      <Icon size={32} />
+                    </span>
+
+                    <div className="min-w-0">
+                      <h3 className="text-base font-semibold leading-snug text-[#0a2a6c] sm:text-lg">
+                        {title}
+                      </h3>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                        {text}
+                      </p>
+                    </div>
+                  </div>
+
+                  {index < steps.length - 1 && (
+                    <ArrowRight
+                      aria-hidden="true"
+                      size={27}
+                      className="hidden shrink-0 text-[#0b57d0] md:block"
+                    />
+                  )}
+                </Fragment>
+              ))}
+
             </div>
           </div>
         </section>
 
-        {/* Latest Opportunities */}
-        <section className="container-shell py-16 sm:py-20">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-sm font-bold uppercase tracking-[.14em] text-teal">
-                Real opportunities
-              </p>
+        {/* ================= Latest opportunities ================= */}
+        <section className="mx-auto w-full max-w-[1440px] px-5 pb-14 pt-5 sm:px-8 sm:pb-16 lg:px-12 lg:pb-20">
 
-              <h2 className="mt-2 font-display text-3xl font-extrabold text-navy">
-                Latest opportunities
-              </h2>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-2xl font-bold text-[#0a2a6c] sm:text-[1.8rem]">
+              Latest <span className="text-[#0b57d0]">Opportunities</span>
+            </h2>
 
             <Link
               to="/jobs"
-              className="flex items-center gap-1 font-bold text-blue"
+              className="inline-flex items-center gap-1 font-semibold text-[#0b57d0] transition hover:gap-2"
             >
-              Browse all jobs <ArrowRight size={17} />
+              Browse all jobs <ChevronRight size={18} />
             </Link>
           </div>
 
           {jobsLoading ? (
-            <p className="mt-7 rounded-2xl bg-mist px-6 py-10 text-center text-sm text-muted">
+            <p className="mt-7 rounded-2xl bg-[#e8f0fe] px-6 py-12 text-center text-sm text-slate-600">
               Loading published opportunities…
             </p>
           ) : jobsError ? (
             <div
               role="alert"
-              className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 px-6 py-8 text-center"
+              className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 px-6 py-10 text-center"
             >
-              <p className="font-semibold text-navy">
+              <p className="font-semibold text-[#0a2a6c]">
                 Opportunities couldn’t be loaded just now.
               </p>
-
-              <p className="mt-2 text-sm text-muted">
+              <p className="mt-2 text-sm text-slate-600">
                 You can still explore all available jobs.
               </p>
-
-              <Link to="/jobs" className="btn-secondary mt-5">
+              <Link
+                to="/jobs"
+                className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#0b57d0] bg-white px-5 py-3 font-semibold text-[#0a2a6c]"
+              >
                 Explore Jobs <ArrowRight size={16} />
               </Link>
             </div>
           ) : jobs.length ? (
-            <div className="mt-7 grid gap-5 md:grid-cols-3">
+            <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {jobs.map((job) => (
                 <JobCard key={job.id} job={job} />
               ))}
             </div>
           ) : (
-            <div className="mt-7 flex flex-col items-center rounded-3xl border border-slate-200/80 bg-gradient-to-br from-mist via-white to-teal/[0.04] px-6 py-10 text-center sm:py-12">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-teal/10 text-teal">
-                <BriefcaseBusiness size={22} />
+            <div className="mt-7 flex min-h-[280px] flex-col items-center justify-center rounded-3xl bg-[#e8f0fe] px-6 py-12 text-center sm:min-h-[310px]">
+
+              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-[#0b57d0]">
+                <BriefcaseBusiness size={25} />
               </span>
 
-              <p className="mt-4 font-display text-xl font-bold text-navy">
+              <p className="mt-5 text-lg font-bold text-[#0a2a6c] sm:text-xl">
                 Your next opportunity is on its way.
               </p>
 
-              <p className="mt-2 max-w-md text-sm leading-6 text-muted">
-                There aren’t any published jobs to show yet. Explore the jobs
-                page and check back as new roles are posted.
+              <p className="mt-2 max-w-md text-sm leading-6 text-slate-600 sm:text-base">
+                There aren’t any published jobs to show yet. Check back as new
+                roles are posted.
               </p>
 
-              <Link to="/jobs" className="btn-primary mt-5">
-                Explore Jobs <ArrowRight size={16} />
+              <Link
+                to="/jobs"
+                className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#0a46b8] px-7 py-3 font-semibold text-white transition hover:-translate-y-0.5 hover:bg-[#083b9c]"
+              >
+                Explore Jobs <ArrowRight size={17} />
               </Link>
+
             </div>
           )}
+
         </section>
 
-        {/* Final CTA */}
-        <section className="container-shell pb-16 sm:pb-20">
-          <div className="relative overflow-hidden rounded-[2rem] bg-[#15365D] p-8 text-white shadow-[0_22px_55px_rgba(21,54,93,0.18)] sm:p-12">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-full border border-white/10 bg-teal/20 blur-2xl"
-            />
-
-            <div className="relative flex flex-col justify-between gap-7 md:flex-row md:items-center">
-              <div className="min-w-0">
-                <p className="font-display text-3xl font-extrabold sm:text-4xl">
-                  Your next opportunity starts here.
-                </p>
-
-                <p className="mt-3 max-w-2xl leading-7 text-slate-200">
-                  Create your profile, showcase your skills and connect with
-                  opportunities around you.
-                </p>
-              </div>
-
-              <Link
-                to="/register"
-                className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 font-bold text-[#15365D] shadow-sm transition hover:-translate-y-0.5 hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-[#15365D]"
-              >
-                Get Started <ArrowRight size={17} />
-              </Link>
-            </div>
-          </div>
-        </section>
       </main>
 
       <Footer />

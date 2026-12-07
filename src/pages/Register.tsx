@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 
+import roleSelectImage from '../images/role_select_page.png';
 import { supabase } from '../lib/supabase';
 
 type UserRole = 'worker' | 'customer' | 'employer';
@@ -156,7 +157,6 @@ export default function Register() {
         return;
       }
 
-      // Existing Supabase registration logic preserved.
       const { error } = await client.auth.signUp({
         email,
         password,
@@ -185,38 +185,33 @@ export default function Register() {
   };
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-[#F4F6FA] p-3 sm:p-6 lg:p-8">
+    <main className="flex min-h-screen w-full items-center justify-center overflow-x-hidden bg-[#F1F4FA] p-3 sm:p-5 lg:h-screen lg:min-h-0 lg:overflow-hidden">
 
-      {/* Main Container */}
-      <div className="relative w-full max-w-[1040px]">
+      {/* Main Container - Matches Login Dimensions */}
+      <div className="relative flex w-full max-w-[1150px] flex-col lg:h-[min(780px,calc(100vh-40px))] lg:max-h-[780px]">
 
-        {/* BACK TO HOME - Visible on both screens */}
-        <div className="mb-4 flex justify-start">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#072247] transition hover:bg-white hover:shadow-sm"
-          >
-            <ArrowLeft size={17} />
-            Back to Home
-          </Link>
-        </div>
+        {/* Main Card */}
+        <div className="relative h-full overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-[0_20px_50px_rgba(11,37,69,0.12)] sm:rounded-[28px]">
 
-        <div className="overflow-hidden rounded-[28px] border border-slate-200/90 bg-white shadow-[0_20px_50px_rgba(11,37,69,0.12)]">
-
-          <div className="grid min-h-[580px] lg:grid-cols-[400px_1fr]">
+          <div className="grid h-full min-h-0 lg:grid-cols-[1fr_1fr]">
 
             {/* LEFT PANEL */}
-            <section className="relative hidden overflow-hidden bg-[#072247] lg:block">
+            <section className="relative hidden min-h-0 overflow-hidden bg-[#072247] lg:block">
+
+              {/* Back to Home */}
+              <Link
+                to="/"
+                className="absolute left-6 top-5 z-30 inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/95 px-3 py-2 text-sm font-semibold text-[#072247] shadow-sm transition hover:bg-white"
+              >
+                <ArrowLeft size={17} />
+                Back to Home
+              </Link>
 
               {/* Interior Image */}
               <div className="absolute inset-x-0 top-0 h-[65%]">
                 <img
-                  src="/images/registration-interior.jpg"
-                  onError={(e) => {
-                    e.currentTarget.src =
-                      'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=800&q=80';
-                  }}
-                  alt="Cozy modern interior"
+                  src={roleSelectImage}
+                  alt="Skilled workers from different professions"
                   className="h-full w-full object-cover object-center"
                 />
 
@@ -237,7 +232,7 @@ export default function Register() {
               </svg>
 
               {/* Bottom Content */}
-              <div className="absolute inset-x-0 bottom-0 z-10 p-9 text-white">
+              <div className="absolute inset-x-0 bottom-0 z-10 p-7 text-white xl:p-9">
 
                 <h1 className="text-3xl font-extrabold leading-tight tracking-tight xl:text-[34px]">
                   Create
@@ -275,12 +270,23 @@ export default function Register() {
             </section>
 
             {/* RIGHT PANEL */}
-            <section className="flex flex-col justify-center px-6 py-8 sm:px-10 lg:px-12">
+            <section className="flex min-h-0 flex-col justify-center overflow-y-auto px-5 py-6 sm:px-8 lg:px-10 xl:px-12">
+
+              {/* Mobile Back to Home */}
+              <div className="mb-4 lg:hidden">
+                <Link
+                  to="/"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#072247] shadow-sm"
+                >
+                  <ArrowLeft size={15} />
+                  Back to Home
+                </Link>
+              </div>
 
               {step === 'role' ? (
 
                 /* ROLE SELECTION */
-                <div className="mx-auto w-full max-w-[500px]">
+                <div className="mx-auto w-full max-w-[520px]">
 
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#EBF3FE] text-[#072247]">
                     <Users className="h-7 w-7" />
@@ -297,7 +303,7 @@ export default function Register() {
                   <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
 
                     {/* Customer */}
-                    <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 text-center transition-all hover:border-slate-300 hover:shadow-sm">
+                    <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-center transition-all hover:border-slate-300 hover:shadow-sm sm:p-5">
                       <div>
                         <CustomerIllustration className="mx-auto h-24 w-auto" />
 
@@ -317,7 +323,7 @@ export default function Register() {
                           setStep('register');
                           setMessage('');
                         }}
-                        className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#072247] py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#0f346b]"
+                        className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0755c9] py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#0f346b]"
                       >
                         Continue as Customer
                         <ArrowRight size={14} />
@@ -325,7 +331,7 @@ export default function Register() {
                     </div>
 
                     {/* Worker */}
-                    <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 text-center transition-all hover:border-slate-300 hover:shadow-sm">
+                    <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-center transition-all hover:border-slate-300 hover:shadow-sm sm:p-5">
                       <div>
                         <WorkerIllustration className="mx-auto h-24 w-auto" />
 
@@ -345,7 +351,7 @@ export default function Register() {
                           setStep('register');
                           setMessage('');
                         }}
-                        className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#FF6801] py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#e65c00]"
+                        className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0755c9] py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#0f346b]"
                       >
                         Continue as Worker
                         <ArrowRight size={14} />
@@ -361,7 +367,7 @@ export default function Register() {
                       setStep('register');
                       setMessage('');
                     }}
-                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200/90 bg-white py-3 text-xs font-semibold text-[#072247] shadow-sm transition hover:border-slate-300 hover:bg-slate-50 sm:text-sm"
+                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200/90 bg-white py-3 text-xs font-semibold text-[#0755c9] shadow-sm transition hover:border-slate-300 hover:bg-slate-50 sm:text-sm"
                   >
                     <Briefcase size={16} />
                     Register as an Employer
@@ -372,7 +378,7 @@ export default function Register() {
                     Already have an account?{' '}
                     <Link
                       to="/login"
-                      className="font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                      className="font-semibold text-blue-600 hover:text-blue-700 hover:underline text-[#0755c9]"
                     >
                       Login Here
                     </Link>
@@ -396,7 +402,7 @@ export default function Register() {
                     Back to role selection
                   </button>
 
-                  <div className="mb-6 text-center">
+                  <div className="mb-5 text-center">
                     <div className="mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-[#EBF3FE] text-[#072247]">
                       <UserRoundPlus size={28} />
                     </div>
@@ -410,7 +416,7 @@ export default function Register() {
                     </p>
                   </div>
 
-                  <form onSubmit={handleRegister} className="space-y-3.5">
+                  <form onSubmit={handleRegister} className="space-y-3">
 
                     {/* Full Name */}
                     <div>
@@ -434,7 +440,7 @@ export default function Register() {
                           placeholder="Enter your full name"
                           autoComplete="name"
                           required
-                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-xs text-slate-900 outline-none transition focus:border-[#072247] focus:ring-1 focus:ring-[#072247]"
+                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-xs text-slate-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:py-3"
                         />
                       </div>
                     </div>
@@ -462,7 +468,7 @@ export default function Register() {
                           placeholder="Enter your email address"
                           autoComplete="email"
                           required
-                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-xs text-slate-900 outline-none transition focus:border-[#072247] focus:ring-1 focus:ring-[#072247]"
+                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-xs text-slate-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:py-3"
                         />
                       </div>
                     </div>
@@ -491,7 +497,7 @@ export default function Register() {
                           autoComplete="new-password"
                           minLength={6}
                           required
-                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-xs text-slate-900 outline-none transition focus:border-[#072247] focus:ring-1 focus:ring-[#072247]"
+                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-xs text-slate-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:py-3"
                         />
 
                         <button
@@ -532,7 +538,7 @@ export default function Register() {
                           placeholder="Enter 10-digit mobile number"
                           maxLength={10}
                           inputMode="numeric"
-                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-xs text-slate-900 outline-none transition focus:border-[#072247] focus:ring-1 focus:ring-[#072247]"
+                          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-xs text-slate-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:py-3"
                         />
                       </div>
                     </div>
@@ -557,7 +563,7 @@ export default function Register() {
                           placeholder="Enter OTP"
                           inputMode="numeric"
                           maxLength={6}
-                          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs outline-none focus:border-[#072247] focus:ring-1 focus:ring-[#072247]"
+                          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:py-3"
                         />
 
                         <button
@@ -567,7 +573,7 @@ export default function Register() {
                               'Mobile OTP service is not connected yet. Registration currently uses email and password.',
                             )
                           }
-                          className="shrink-0 rounded-xl bg-[#072247] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#0f346b]"
+                          className="shrink-0 rounded-xl bg-[#0755c9] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#0f346b]"
                         >
                           Send OTP
                         </button>
@@ -588,7 +594,7 @@ export default function Register() {
                     <button
                       type="submit"
                       disabled={busy}
-                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#072247] py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#0f346b] disabled:opacity-60"
+                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#0755c9] py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#0f346b] disabled:opacity-60"
                     >
                       <UserRoundPlus size={18} />
                       {busy ? 'Registering...' : 'Register'}
@@ -599,7 +605,7 @@ export default function Register() {
                     Already have an account?{' '}
                     <Link
                       to="/login"
-                      className="font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                      className="font-semibold text-blue-600 hover:text-blue-700 hover:underline text-[#0755c9]"
                     >
                       Login Here
                     </Link>

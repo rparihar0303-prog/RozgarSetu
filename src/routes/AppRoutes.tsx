@@ -10,6 +10,8 @@ import JobDetails from '../pages/JobDetails';
 
 import { Login } from '../lib/Login';
 import ProtectedRoute from './ProtectedRoute';
+import ForgotPassword from '../pages/ForgotPassword';
+import ResetPassword from '../pages/ResetPassword';
 
 function SimplePage({
   title,
@@ -56,6 +58,10 @@ export default function AppRoutes() {
       <Route path="/jobs" element={<JobsPage />} />
 
       <Route path="/jobs/:id" element={<JobDetails />} />
+
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+
+      <Route path="/reset-password" element={<ResetPassword />} />
 
       <Route
         path="/how-it-works"

@@ -23,7 +23,16 @@ The first administrator must be created by an authorized operator by updating a 
 
 ## Local configuration
 
-Copy `.env.example` to `.env` for a local environment and provide the public Supabase URL and anon key. The browser must only receive the anon key; never put a service-role key in frontend code.
+The Vite app is in the `RozgarSetu` directory. From that directory, copy `.env.example` to `.env` and set:
+
+```env
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your-supabase-anon-or-publishable-key
+```
+
+Get these values from Supabase Dashboard > Project Settings > API. Use the Project URL and the anon/public key (a publishable key is also supported); never use a service-role/secret key in frontend code. Keep `.env` local and do not commit it.
+
+Vite reads `.env`, `.env.local`, `.env.[mode]` and `.env.[mode].local`. More specific files take precedence, and environment variables already set in the process take precedence over files. Restart the Vite server after changing any environment file. Run `npm run dev`, `npm run typecheck` and `npm run build` from the `RozgarSetu` directory.
 
 Install dependencies with the project package manager, then use the existing development and build scripts. The production build is verified with `npm run build`; TypeScript is checked with `npm run typecheck` and linting with `npm run lint`.
 
