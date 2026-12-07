@@ -23,6 +23,15 @@ import {
 
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
+import acRepairImage from '../images/AC_repair.png';
+import applianceRepairImage from '../images/Appliance_Repair.png';
+import carpenterImage from '../images/Carpenter.png';
+import cleaningImage from '../images/cleaning.png';
+import deliveryImage from '../images/Delivery.png';
+import driverImage from '../images/Driver.png';
+import electricianImage from '../images/Electrician.png';
+import painterImage from '../images/Painter.png';
+import plumberImage from '../images/Plumber.png';
 
 type Service = {
   name: string;
@@ -42,7 +51,7 @@ const services: Service[] = [
     rating: '4.7',
     reviews: '12k',
     duration: '30 min',
-    image: '/services/electrician.jpg',
+    image: electricianImage,
   },
   {
     name: 'Plumber',
@@ -51,7 +60,7 @@ const services: Service[] = [
     rating: '4.6',
     reviews: '10k',
     duration: '30 min',
-    image: '/services/plumbing.jpg',
+    image: plumberImage,
   },
   {
     name: 'Cleaning',
@@ -60,7 +69,7 @@ const services: Service[] = [
     rating: '4.5',
     reviews: '8k',
     duration: '45 min',
-    image: '/services/cleaning.jpg',
+    image: cleaningImage,
   },
   {
     name: 'Carpenter',
@@ -69,7 +78,7 @@ const services: Service[] = [
     rating: '4.6',
     reviews: '7k',
     duration: '1 hr',
-    image: '/services/carpenter.jpg',
+    image: carpenterImage,
   },
   {
     name: 'AC Repair',
@@ -78,7 +87,7 @@ const services: Service[] = [
     rating: '4.7',
     reviews: '9k',
     duration: '1 hr',
-    image: '/services/ac-service.jpg',
+    image: acRepairImage,
   },
   {
     name: 'Painting',
@@ -87,7 +96,7 @@ const services: Service[] = [
     rating: '4.5',
     reviews: '6k',
     duration: '1 hr',
-    image: '/services/painting.jpg',
+    image: painterImage,
   },
   {
     name: 'Appliance Repair',
@@ -96,7 +105,7 @@ const services: Service[] = [
     rating: '4.6',
     reviews: '7k',
     duration: '1 hr',
-    image: '/services/appliance-repair.jpg',
+    image: applianceRepairImage,
   },
   {
     name: 'Driver',
@@ -105,7 +114,7 @@ const services: Service[] = [
     rating: '4.7',
     reviews: '5k',
     duration: '30 min',
-    image: '/services/driver.jpg',
+    image: driverImage,
   },
   {
     name: 'Delivery',
@@ -114,7 +123,7 @@ const services: Service[] = [
     rating: '4.5',
     reviews: '4k',
     duration: '30 min',
-    image: '/services/delivery.jpg',
+    image: deliveryImage,
   },
   {
     name: 'Other Services',
