@@ -44,7 +44,12 @@ import {
   CustomerOverview,
   CustomerWorkers,
 } from './CustomerDashboard';
-import { CustomerServices } from "../pages/CustomerServices";
+import { CustomerServices } from '../pages/CustomerServices';
+import { CustomerBooking } from '../pages/CustomerBooking';
+import { CustomerBookingConfirmed } from './CustomerBookingConfirmed';
+import { CustomerOtpVerification } from './CustomerOtpVerification';
+import { CustomerPayment } from './CustomerPayment';
+import { CustomerServiceCompleted } from './CustomerServiceCompleted';
 import ServicesPage from '../pages/ServicesPage';
 
 import {
@@ -224,6 +229,16 @@ function DashboardContent({
         ) : (
           <ServicesPage embedded />
         );
+      case 'book':
+        return <CustomerBooking />;
+      case 'booking-confirmed':
+        return <CustomerBookingConfirmed />;
+      case 'verify-otp':
+        return <CustomerOtpVerification />;
+      case 'payment':
+        return <CustomerPayment />;
+      case 'service-completed':
+        return <CustomerServiceCompleted />;
       case 'workers':
         return <CustomerWorkers />;
       case 'bookings':
@@ -311,7 +326,13 @@ function CustomerShell({
 
   const [searchParams] = useSearchParams();
   // The worker search results page runs full width (no padded wrapper).
-  const showingSearch = section === 'services' && searchParams.has('q');
+  const showingSearch =
+    (section === 'services' && searchParams.has('q')) ||
+    section === 'book' ||
+    section === 'booking-confirmed' ||
+    section === 'verify-otp' ||
+    section === 'payment' ||
+    section === 'service-completed';
 
   const displayName = profile.display_name?.trim() || 'Customer';
   const firstInitial = displayName.charAt(0).toUpperCase() || 'C';
@@ -372,7 +393,13 @@ function CustomerShell({
     {
       label: 'Services',
       onClick: goToServices,
-      active: section === 'services',
+      active:
+        section === 'services' ||
+        section === 'book' ||
+        section === 'booking-confirmed' ||
+        section === 'verify-otp' ||
+        section === 'payment' ||
+        section === 'service-completed',
     },
     { label: 'How It Works', onClick: () => goAnchorSafe('how-it-works') },
     { label: 'About', onClick: () => goAnchorSafe('about') },
@@ -683,11 +710,20 @@ export function Dashboard() {
   const currentSection =
     location.pathname.replace(prefix, '').replace(/^\//, '') || 'overview';
 
-  const section = navByRole[role].some(
-    (item) => item.key === currentSection,
-  )
-    ? currentSection
-    : 'overview';
+  // `book`, `booking-confirmed`, `verify-otp`, `payment` and `service-completed` are hidden customer pages: they are not
+  // in the nav menu, but they must still be valid sections.
+  const section =
+    navByRole[role].some((item) => item.key === currentSection) ||
+    (role === 'customer' &&
+      [
+        'book',
+        'booking-confirmed',
+        'verify-otp',
+        'payment',
+        'service-completed',
+      ].includes(currentSection))
+      ? currentSection
+      : 'overview';
 
   const goToSection = (key: string) => {
     navigate(`${prefix}/${key === 'overview' ? '' : key}`);

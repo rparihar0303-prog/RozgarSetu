@@ -33,7 +33,7 @@ import electricianImage from '../images/Electrician.png';
 import painterImage from '../images/Painter.png';
 import plumberImage from '../images/Plumber.png';
 
-type Service = {
+export type Service = {
   name: string;
   category: string;
   price: number;
@@ -43,7 +43,7 @@ type Service = {
   image: string;
 };
 
-const services: Service[] = [
+export const services: Service[] = [
   {
     name: 'Electrician',
     category: 'Repair & Maintenance',

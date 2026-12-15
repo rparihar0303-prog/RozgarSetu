@@ -4,10 +4,8 @@ import {
   ArrowRight,
   BadgeCheck,
   Briefcase,
-  CalendarDays,
   CheckCircle2,
   ChevronDown,
-  Clock3,
   Filter,
   Loader2,
   MapPin,
@@ -19,8 +17,6 @@ import {
   Star,
   Zap,
   X,
-  AlertCircle,
-  Send,
   Navigation,
   IndianRupee,
   ArrowUpDown,
@@ -40,7 +36,7 @@ import { Empty } from '../shared';
  * The optional ones are read if your view exposes them (see the SQL note
  * in the chat). Anything missing is simply not shown / not filterable.
  */
-type Worker = {
+export type Worker = {
   id: string;
   display_name: string | null;
   avatar_url: string | null;
@@ -60,15 +56,13 @@ type Worker = {
   longitude?: number | null;
 };
 
-type ServiceCategory = { id: string; name: string };
-
 type SortKey = 'nearest' | 'top' | 'lowest' | 'fastest';
 type AvailabilityFilter = 'now' | 'later' | 'any';
 
-const BASE_COLUMNS =
+export const BASE_COLUMNS =
   'id, display_name, avatar_url, city, area, bio, created_at';
 
-const EXTENDED_COLUMNS = `${BASE_COLUMNS}, rating, review_count, experience_years, hourly_rate, eta_minutes, skills, is_verified, is_available, latitude, longitude`;
+export const EXTENDED_COLUMNS = `${BASE_COLUMNS}, rating, review_count, experience_years, hourly_rate, eta_minutes, skills, is_verified, is_available, latitude, longitude`;
 
 const inputClass =
   'w-full rounded-xl border border-[#DCE6F5] bg-white px-4 py-3 text-sm text-[#0F172A] outline-none transition placeholder:text-[#7A8CA8] focus:border-[#0B57D0] focus:ring-2 focus:ring-[#0B57D0]/15';
@@ -77,7 +71,7 @@ const inputClass =
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-function getSkills(worker: Worker): string[] {
+export function getSkills(worker: Worker): string[] {
   const raw = worker.skills;
   if (!raw) return [];
   if (Array.isArray(raw)) return raw.filter(Boolean).map(String);
@@ -113,14 +107,6 @@ function hashString(value: string): number {
 function formatCount(value: number): string {
   if (value >= 1000) return `${(value / 1000).toFixed(1).replace(/\.0$/, '')}k`;
   return String(value);
-}
-
-function getLocalDate() {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -203,342 +189,13 @@ function RadioRow({
       className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1 text-left text-[13px] text-[#334155] transition hover:text-[#0B57D0] disabled:cursor-not-allowed disabled:opacity-45"
     >
       <span
-        className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
-          checked ? 'border-[#0B57D0]' : 'border-[#94A3B8]'
-        }`}
+        className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border ${checked ? 'border-[#0B57D0]' : 'border-[#94A3B8]'
+          }`}
       >
         {checked && <span className="h-2 w-2 rounded-full bg-[#0B57D0]" />}
       </span>
       {children}
     </button>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Booking modal                                                       */
-/* ------------------------------------------------------------------ */
-
-function BookingModal({
-  worker,
-  categories,
-  defaultCategoryId,
-  defaultCity,
-  searchTerm,
-  onClose,
-}: {
-  worker: Worker;
-  categories: ServiceCategory[];
-  defaultCategoryId: string;
-  defaultCity: string;
-  searchTerm: string;
-  onClose: () => void;
-}) {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-
-  const workerName = worker.display_name || 'Worker';
-
-  const [categoryId, setCategoryId] = useState(defaultCategoryId);
-  const [title, setTitle] = useState(
-    `${searchTerm.trim() || 'Service'} needed - ${workerName}`,
-  );
-  const [description, setDescription] = useState('');
-  const [city, setCity] = useState(worker.city || defaultCity);
-  const [area, setArea] = useState(worker.area || '');
-  const [address, setAddress] = useState('');
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [done, setDone] = useState(false);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError('');
-
-    const client = supabase;
-
-    if (!client || !user) {
-      setError('Please log in again to book a worker.');
-      return;
-    }
-
-    if (!categoryId) {
-      setError('Please select a service category.');
-      return;
-    }
-
-    if (!city.trim()) {
-      setError('Please enter your city.');
-      return;
-    }
-
-    setSubmitting(true);
-
-    try {
-      // Uses the same columns as the home-page request form.
-      // The preferred worker is recorded in the description.
-      const note = `Preferred worker: ${workerName} (ID: ${worker.id})`;
-
-      const { error: insertError } = await client
-        .from('service_requests')
-        .insert({
-          customer_id: user.id,
-          category_id: categoryId,
-          title: title.trim(),
-          description: `${description.trim()}\n\n${note}`.trim(),
-          city: city.trim(),
-          area: area.trim() || null,
-          address: address.trim() || null,
-          preferred_date: date || null,
-          preferred_time: time || null,
-          budget_min: null,
-          budget_max: null,
-          urgency: 'normal',
-        });
-
-      if (insertError) {
-        console.error('Booking request failed:', insertError);
-        setError(insertError.message);
-        return;
-      }
-
-      setDone(true);
-    } catch (err) {
-      console.error('Unexpected booking error:', err);
-      setError('Something went wrong. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Book ${workerName}`}
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#0B2A5B]/50 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-start justify-between gap-3 bg-gradient-to-r from-[#0B2A5B] to-[#0B57D0] p-5 text-white">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#CFE0FA]">
-              Book a worker
-            </p>
-            <h2 className="mt-1 text-xl font-bold">{workerName}</h2>
-            <p className="mt-1 text-sm text-[#DCE9FB]">
-              Your request is sent to the local cooperative with this worker
-              as your preference.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-white/80 hover:bg-white/10"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {done ? (
-          <div className="space-y-4 p-6 text-center">
-            <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#E6F6EC] text-[#14663A]">
-              <CheckCircle2 size={28} />
-            </div>
-            <h3 className="text-lg font-bold text-[#0F172A]">
-              Booking request sent
-            </h3>
-            <p className="text-sm text-[#385477]">
-              You can track its status under My Service Requests on your home
-              page.
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <button
-                type="button"
-                onClick={() => navigate('/customer')}
-                className="rounded-xl bg-[#0B57D0] px-5 py-3 text-sm font-semibold text-white hover:bg-[#0A49AE]"
-              >
-                View my requests
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl border border-[#0B2A5B] px-5 py-3 text-sm font-semibold text-[#0B2A5B] hover:bg-[#EAF1FB]"
-              >
-                Keep browsing
-              </button>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4 p-5">
-            {error && (
-              <div
-                role="alert"
-                className="flex gap-2 rounded-xl border border-[#F8D0D0] bg-[#FDECEC] p-3 text-sm text-[#7F1D1D]"
-              >
-                <AlertCircle size={18} className="mt-0.5 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-[#0F172A]">
-                Service category
-              </span>
-              <select
-                required
-                value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
-                className={inputClass}
-              >
-                {categories.length === 0 && (
-                  <option value="">No categories available</option>
-                )}
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-[#0F172A]">
-                Request title
-              </span>
-              <input
-                required
-                maxLength={120}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                className={inputClass}
-              />
-            </label>
-
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-[#0F172A]">
-                What do you need done?
-              </span>
-              <textarea
-                required
-                minLength={10}
-                maxLength={2000}
-                rows={3}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="Explain the work or problem..."
-                className={`${inputClass} resize-y`}
-              />
-            </label>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-[#0F172A]">
-                  City
-                </span>
-                <input
-                  required
-                  value={city}
-                  onChange={(event) => setCity(event.target.value)}
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-[#0F172A]">
-                  Area / Locality
-                </span>
-                <input
-                  value={area}
-                  onChange={(event) => setArea(event.target.value)}
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-sm font-semibold text-[#0F172A]">
-                  Full address (optional)
-                </span>
-                <input
-                  value={address}
-                  onChange={(event) => setAddress(event.target.value)}
-                  placeholder="House number, street or landmark"
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-[#0F172A]">
-                  Preferred date
-                </span>
-                <div className="relative">
-                  <CalendarDays
-                    size={16}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#0B57D0]"
-                  />
-                  <input
-                    type="date"
-                    min={getLocalDate()}
-                    value={date}
-                    onChange={(event) => setDate(event.target.value)}
-                    className={`${inputClass} pl-10`}
-                  />
-                </div>
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-[#0F172A]">
-                  Preferred time
-                </span>
-                <div className="relative">
-                  <Clock3
-                    size={16}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#0B57D0]"
-                  />
-                  <input
-                    type="time"
-                    value={time}
-                    onChange={(event) => setTime(event.target.value)}
-                    className={`${inputClass} pl-10`}
-                  />
-                </div>
-              </label>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting || categories.length === 0}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0B57D0] px-5 py-3 font-semibold text-white shadow-md shadow-[#0B57D0]/20 transition hover:bg-[#0A49AE] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 size={18} className="animate-spin" />
-                  Sending request...
-                </>
-              ) : (
-                <>
-                  <Send size={17} />
-                  Confirm booking request
-                </>
-              )}
-            </button>
-          </form>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -658,9 +315,8 @@ function MapPanel({
             }}
           >
             <span
-              className={`grid h-9 w-9 place-items-center rounded-full border-2 border-white text-xs font-extrabold text-white shadow-lg ${
-                active ? 'bg-[#F5A300]' : 'bg-[#0B3C91]'
-              }`}
+              className={`grid h-9 w-9 place-items-center rounded-full border-2 border-white text-xs font-extrabold text-white shadow-lg ${active ? 'bg-[#F5A300]' : 'bg-[#0B3C91]'
+                }`}
             >
               {(worker.display_name || 'W').trim().slice(0, 1).toUpperCase()}
             </span>
@@ -686,7 +342,6 @@ export function CustomerServices() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [workers, setWorkers] = useState<Worker[]>([]);
-  const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -710,7 +365,6 @@ export function CustomerServices() {
   const [geoMessage, setGeoMessage] = useState('');
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [bookingWorker, setBookingWorker] = useState<Worker | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
 
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -722,29 +376,6 @@ export function CustomerServices() {
   useEffect(() => {
     setDraftCity(appliedCity);
   }, [appliedCity]);
-
-  /* Load categories (for booking) */
-  useEffect(() => {
-    const client = supabase;
-    if (!client) return;
-
-    let cancelled = false;
-
-    void (async () => {
-      const { data, error } = await client
-        .from('skill_categories')
-        .select('id, name')
-        .order('name');
-
-      if (!cancelled && !error) {
-        setCategories((data ?? []) as ServiceCategory[]);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   /* Load workers. Tries the extended columns first, falls back to base. */
   useEffect(() => {
@@ -1009,17 +640,13 @@ export function CustomerServices() {
     }, 250);
   };
 
-  const defaultCategoryId = useMemo(() => {
-    const term = appliedQuery.trim().toLocaleLowerCase();
-    if (term) {
-      const match = categories.find((category) => {
-        const name = category.name.toLocaleLowerCase();
-        return name.includes(term) || term.includes(name);
-      });
-      if (match) return match.id;
-    }
-    return categories[0]?.id ?? '';
-  }, [categories, appliedQuery]);
+  /* Book Now -> dedicated booking page (worker id in the URL, worker in state) */
+  const goToBooking = (worker: Worker) => {
+    const params = new URLSearchParams({ worker: worker.id });
+    if (appliedQuery.trim()) params.set('service', appliedQuery.trim());
+
+    navigate(`/customer/book?${params.toString()}`, { state: { worker } });
+  };
 
   const cityLabel =
     appliedCity === 'all' ? 'All locations' : appliedCity;
@@ -1030,11 +657,11 @@ export function CustomerServices() {
     icon: React.ReactNode;
     enabled: boolean;
   }[] = [
-    { key: 'nearest', label: 'Nearest', icon: <MapPin size={15} />, enabled: true },
-    { key: 'top', label: 'Top Rated', icon: <Star size={15} />, enabled: has.rating },
-    { key: 'lowest', label: 'Lowest Price', icon: <IndianRupee size={15} />, enabled: has.price },
-    { key: 'fastest', label: 'Fastest Arrival', icon: <Zap size={15} />, enabled: has.eta },
-  ];
+      { key: 'nearest', label: 'Nearest', icon: <MapPin size={15} />, enabled: true },
+      { key: 'top', label: 'Top Rated', icon: <Star size={15} />, enabled: has.rating },
+      { key: 'lowest', label: 'Lowest Price', icon: <IndianRupee size={15} />, enabled: has.price },
+      { key: 'fastest', label: 'Fastest Arrival', icon: <Zap size={15} />, enabled: has.eta },
+    ];
 
   const filterPanel = (
     <div className="overflow-hidden rounded-2xl border border-[#DCE6F5] bg-white shadow-sm">
@@ -1059,18 +686,16 @@ export function CustomerServices() {
                   disabled={!option.enabled}
                   title={option.enabled ? undefined : 'Not available yet'}
                   onClick={() => chooseSort(option.key)}
-                  className={`flex w-full items-center gap-3 rounded-full px-2 py-1.5 text-left text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
-                    active
+                  className={`flex w-full items-center gap-3 rounded-full px-2 py-1.5 text-left text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${active
                       ? 'bg-[#D6E4FA] text-[#0F172A]'
                       : 'text-[#334155] hover:bg-[#F1F5FC]'
-                  }`}
+                    }`}
                 >
                   <span
-                    className={`grid h-7 w-7 place-items-center rounded-full ${
-                      active
+                    className={`grid h-7 w-7 place-items-center rounded-full ${active
                         ? 'bg-[#0B2A5B] text-white'
                         : 'bg-[#EAF1FB] text-[#0B2A5B]'
-                    }`}
+                      }`}
                   >
                     {option.icon}
                   </span>
@@ -1299,11 +924,10 @@ export function CustomerServices() {
                     id={`worker-${worker.id}`}
                     onMouseEnter={() => setHoveredId(worker.id)}
                     onMouseLeave={() => setHoveredId(null)}
-                    className={`flex flex-col gap-4 rounded-2xl border bg-white p-4 shadow-sm transition sm:flex-row sm:items-center ${
-                      hoveredId === worker.id
+                    className={`flex flex-col gap-4 rounded-2xl border bg-white p-4 shadow-sm transition sm:flex-row sm:items-center ${hoveredId === worker.id
                         ? 'border-[#0B57D0] shadow-md'
                         : 'border-[#E4EBF6]'
-                    }`}
+                      }`}
                   >
                     <div className="flex min-w-0 flex-1 gap-4">
                       <WorkerPhoto worker={worker} />
@@ -1386,40 +1010,42 @@ export function CustomerServices() {
                     {/* ETA + price */}
                     {(worker.eta_minutes != null ||
                       worker.hourly_rate != null) && (
-                      <div className="flex items-center gap-3 border-t border-[#E4EBF6] pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
-                        <Zap
-                          size={22}
-                          className="shrink-0 text-[#F5A300]"
-                          fill="currentColor"
-                        />
-                        <div className="min-w-[72px]">
-                          {worker.eta_minutes != null && (
-                            <>
-                              <p className="text-xs font-semibold text-[#334155]">
-                                ETA
+                        <div className="flex items-center gap-3 border-t border-[#E4EBF6] pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+                          <Zap
+                            size={22}
+                            className="shrink-0 text-[#F5A300]"
+                            fill="currentColor"
+                          />
+                          <div className="min-w-[72px]">
+                            {worker.eta_minutes != null && (
+                              <>
+                                <p className="text-xs font-semibold text-[#334155]">
+                                  ETA
+                                </p>
+                                <p className="text-xl font-extrabold leading-6 text-[#0B2A5B]">
+                                  {worker.eta_minutes} min
+                                </p>
+                              </>
+                            )}
+                            {worker.hourly_rate != null && (
+                              <p className="mt-2 text-xl font-extrabold leading-6 text-[#0B2A5B]">
+                                ₹{worker.hourly_rate}
+                                <span className="block text-xs font-semibold text-[#334155]">
+                                  /hr
+                                </span>
                               </p>
-                              <p className="text-xl font-extrabold leading-6 text-[#0B2A5B]">
-                                {worker.eta_minutes} min
-                              </p>
-                            </>
-                          )}
-                          {worker.hourly_rate != null && (
-                            <p className="mt-2 text-xl font-extrabold leading-6 text-[#0B2A5B]">
-                              ₹{worker.hourly_rate}
-                              <span className="block text-xs font-semibold text-[#334155]">
-                                /hr
-                              </span>
-                            </p>
-                          )}
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+
+                    {/* Actions */}
 
                     {/* Actions */}
                     <div className="grid grid-cols-2 gap-2 sm:w-[168px] sm:grid-cols-1">
                       <button
                         type="button"
-                        onClick={() => setBookingWorker(worker)}
+                        onClick={() => goToBooking(worker)}
                         className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0B3C91] to-[#0B57D0] px-4 py-2.5 text-[15px] font-bold text-white shadow-sm transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2A5B]"
                       >
                         Book Now <ArrowRight size={16} />
@@ -1429,7 +1055,7 @@ export function CustomerServices() {
                         to={`/workers/${worker.id}`}
                         className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[#0B2A5B] bg-white px-4 py-2 text-[15px] font-bold text-[#0B2A5B] transition hover:bg-[#EAF1FB] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B57D0]"
                       >
-                        <MessageCircle size={16} fill="currentColor" /> Chat
+                        View Profile <ArrowRight size={16} />
                       </Link>
                     </div>
                   </article>
@@ -1505,17 +1131,6 @@ export function CustomerServices() {
           </div>
         </aside>
       </div>
-
-      {bookingWorker && (
-        <BookingModal
-          worker={bookingWorker}
-          categories={categories}
-          defaultCategoryId={defaultCategoryId}
-          defaultCity={appliedCity === 'all' ? profile?.city || '' : appliedCity}
-          searchTerm={appliedQuery}
-          onClose={() => setBookingWorker(null)}
-        />
-      )}
     </div>
   );
 }
